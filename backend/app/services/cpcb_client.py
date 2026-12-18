@@ -186,6 +186,7 @@ class CpcbClient:
         async with httpx.AsyncClient(
             timeout=self._timeout(settings.timeout_seconds),
             transport=self._transport,
+            headers={"User-Agent": "BreatheWise/1.0"},
         ) as http:
             while True:
                 payload = await self._fetch_page(http, offset, budget)

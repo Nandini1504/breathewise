@@ -27,6 +27,23 @@ GOOD_PAGE = [row("Test Station A", "PM10", "93")]
 
 
 # --------------------------------------------------------------------------
+# Request headers
+# --------------------------------------------------------------------------
+
+def test_user_agent_header_is_sent():
+    seen = {}
+
+    def handler(request):
+        seen["user_agent"] = request.headers.get("user-agent")
+        return ok_page(GOOD_PAGE)
+
+    response = call_air(make_client(handler), **QUERY)
+
+    assert response.status_code == 200
+    assert seen["user_agent"] == "BreatheWise/1.0"
+
+
+# --------------------------------------------------------------------------
 # Retry success
 # --------------------------------------------------------------------------
 
