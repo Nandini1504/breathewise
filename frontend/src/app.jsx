@@ -22,11 +22,12 @@ import {
   CloudFog,
   Leaf,
   Gauge,
-  Navigation,
   LoaderCircle,
   ArrowUpRight,
   LocateFixed
 } from 'lucide-react';
+
+import GroundMap from './GroundMap';
 
 const DEFAULT_LOCATION = {
   name: 'Kanpur',
@@ -51,40 +52,54 @@ const pollutantInfo = [
 
 function getAqiCategory(value) {
   if (value == null || !Number.isFinite(Number(value))) {
-    return { label: 'Unavailable', advice: 'AQI data is not currently available.', color: '#8b8175' };
+    return {
+      label: 'Unavailable',
+      advice: 'AQI data is not currently available.',
+      color: '#8b8175'
+    };
   }
 
   const aqi = Number(value);
 
-  if (aqi <= 50) return {
-    label: 'Good',
-    advice: 'Air quality is satisfactory. Outdoor activities are generally suitable.',
-    color: '#5c865b'
-  };
+  if (aqi <= 50) {
+    return {
+      label: 'Good',
+      advice: 'Air quality is satisfactory. Outdoor activities are generally suitable.',
+      color: '#5c865b'
+    };
+  }
 
-  if (aqi <= 100) return {
-    label: 'Moderate',
-    advice: 'Air quality is acceptable. Unusually sensitive people should consider reducing prolonged outdoor exertion.',
-    color: '#b18b43'
-  };
+  if (aqi <= 100) {
+    return {
+      label: 'Moderate',
+      advice: 'Air quality is acceptable. Unusually sensitive people should consider reducing prolonged outdoor exertion.',
+      color: '#b18b43'
+    };
+  }
 
-  if (aqi <= 150) return {
-    label: 'Unhealthy for sensitive groups',
-    advice: 'Sensitive groups should reduce prolonged or intense outdoor activity.',
-    color: '#c17b43'
-  };
+  if (aqi <= 150) {
+    return {
+      label: 'Unhealthy for sensitive groups',
+      advice: 'Sensitive groups should reduce prolonged or intense outdoor activity.',
+      color: '#c17b43'
+    };
+  }
 
-  if (aqi <= 200) return {
-    label: 'Unhealthy',
-    advice: 'Consider reducing outdoor exertion, especially for long or intense activities.',
-    color: '#b85e4d'
-  };
+  if (aqi <= 200) {
+    return {
+      label: 'Unhealthy',
+      advice: 'Consider reducing outdoor exertion, especially for long or intense activities.',
+      color: '#b85e4d'
+    };
+  }
 
-  if (aqi <= 300) return {
-    label: 'Very unhealthy',
-    advice: 'Avoid prolonged outdoor exertion where possible.',
-    color: '#8c5c86'
-  };
+  if (aqi <= 300) {
+    return {
+      label: 'Very unhealthy',
+      advice: 'Avoid prolonged outdoor exertion where possible.',
+      color: '#8c5c86'
+    };
+  }
 
   return {
     label: 'Hazardous',
@@ -104,6 +119,7 @@ function getWeatherDescription(code) {
   if ([80, 81, 82].includes(code)) return 'Rain showers';
   if ([85, 86].includes(code)) return 'Snow showers';
   if ([95, 96, 99].includes(code)) return 'Thunderstorm';
+
   return 'Weather unavailable';
 }
 
@@ -112,11 +128,13 @@ function getWeatherIcon(code) {
   if ([2, 3].includes(code)) return CloudSun;
   if ([45, 48].includes(code)) return CloudFog;
   if (code >= 51) return CloudRain;
+
   return Cloud;
 }
 
 function formatHour(value) {
   if (!value) return '--';
+
   return new Date(value).toLocaleTimeString('en-IN', {
     hour: 'numeric',
     hour12: true
@@ -132,20 +150,23 @@ function formatDate(value) {
 }
 
 function getBestWindow(hourly) {
-  if (!hourly?.time?.length || !hourly.us_aqi?.length) return null;
+  if (!hourly?.time?.length || !hourly.us_aqi?.length) {
+    return null;
+  }
 
   const now = Date.now();
+
   const candidates = hourly.time
     .map((time, index) => ({
       time,
       aqi: hourly.us_aqi[index],
       temperature: hourly.temperature_2m?.[index],
       precipitation: hourly.precipitation_probability?.[index] ?? 0,
-      wind: hourly.wind_speed_10m?.[index] ?? 0,
-      index
+      wind: hourly.wind_speed_10m?.[index] ?? 0
     }))
     .filter(item => {
       const timestamp = new Date(item.time).getTime();
+
       return timestamp >= now && item.aqi != null;
     });
 
@@ -163,6 +184,7 @@ function getBestWindow(hourly) {
   });
 
   scored.sort((a, b) => b.score - a.score);
+
   const best = scored[0];
 
   return {
@@ -173,6 +195,7 @@ function getBestWindow(hourly) {
 
 function App() {
   const [location, setLocation] = useState(DEFAULT_LOCATION);
+
   const [searchText, setSearchText] = useState('Kanpur');
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -180,6 +203,7 @@ function App() {
 
   const [air, setAir] = useState(null);
   const [weather, setWeather] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -189,7 +213,10 @@ function App() {
   useEffect(() => {
     const query = searchText.trim();
 
-    if (query.length < 2 || query.toLowerCase() === location.name.toLowerCase()) {
+    if (
+      query.length < 2 ||
+      query.toLowerCase() === location.name.toLowerCase()
+    ) {
       setSuggestions([]);
       setSearching(false);
       return;
@@ -202,18 +229,27 @@ function App() {
         setSearching(true);
 
         const url = `${GEO_URL}?name=${encodeURIComponent(query)}&count=7&language=en&format=json`;
-        const response = await fetch(url, { signal: controller.signal });
 
-        if (!response.ok) throw new Error('Could not search for this city.');
+        const response = await fetch(url, {
+          signal: controller.signal
+        });
+
+        if (!response.ok) {
+          throw new Error('Could not search for this city.');
+        }
 
         const result = await response.json();
 
         setSuggestions(result.results || []);
         setShowSuggestions(true);
       } catch (err) {
-        if (err.name !== 'AbortError') setSuggestions([]);
+        if (err.name !== 'AbortError') {
+          setSuggestions([]);
+        }
       } finally {
-        if (!controller.signal.aborted) setSearching(false);
+        if (!controller.signal.aborted) {
+          setSearching(false);
+        }
       }
     }, 350);
 
@@ -223,7 +259,7 @@ function App() {
     };
   }, [searchText, location.name]);
 
-  // FETCH AIR QUALITY AND WEATHER FOR SELECTED CITY
+  // FETCH AIR QUALITY AND WEATHER
   useEffect(() => {
     const controller = new AbortController();
 
@@ -235,6 +271,7 @@ function App() {
         const params = new URLSearchParams({
           latitude: location.latitude,
           longitude: location.longitude,
+
           current: [
             'us_aqi',
             'pm2_5',
@@ -244,11 +281,13 @@ function App() {
             'sulphur_dioxide',
             'ozone'
           ].join(','),
+
           hourly: [
             'us_aqi',
             'pm2_5',
             'pm10'
           ].join(','),
+
           forecast_days: '1',
           timezone: 'auto'
         });
@@ -256,6 +295,7 @@ function App() {
         const weatherParams = new URLSearchParams({
           latitude: location.latitude,
           longitude: location.longitude,
+
           current: [
             'temperature_2m',
             'relative_humidity_2m',
@@ -265,6 +305,7 @@ function App() {
             'wind_speed_10m',
             'uv_index'
           ].join(','),
+
           hourly: [
             'temperature_2m',
             'relative_humidity_2m',
@@ -272,17 +313,25 @@ function App() {
             'uv_index',
             'precipitation_probability'
           ].join(','),
+
           forecast_days: '1',
           timezone: 'auto'
         });
 
         const [airResponse, weatherResponse] = await Promise.all([
-          fetch(`${AIR_URL}?${params}`, { signal: controller.signal }),
-          fetch(`${WEATHER_URL}?${weatherParams}`, { signal: controller.signal })
+          fetch(`${AIR_URL}?${params}`, {
+            signal: controller.signal
+          }),
+
+          fetch(`${WEATHER_URL}?${weatherParams}`, {
+            signal: controller.signal
+          })
         ]);
 
         if (!airResponse.ok || !weatherResponse.ok) {
-          throw new Error('The weather service could not return data. Please try again.');
+          throw new Error(
+            'The weather service could not return data. Please try again.'
+          );
         }
 
         const [airData, weatherData] = await Promise.all([
@@ -291,20 +340,28 @@ function App() {
         ]);
 
         if (!airData.current || !weatherData.current) {
-          throw new Error('Data is currently unavailable for this location.');
+          throw new Error(
+            'Data is currently unavailable for this location.'
+          );
         }
 
         setAir(airData);
         setWeather(weatherData);
         setLastUpdated(new Date());
+
       } catch (err) {
         if (err.name !== 'AbortError') {
-          setError(err.message || 'Something went wrong while fetching data.');
+          setError(
+            err.message || 'Something went wrong while fetching data.'
+          );
+
           setAir(null);
           setWeather(null);
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
@@ -313,6 +370,7 @@ function App() {
     return () => controller.abort();
   }, [location]);
 
+  // CHANGE SELECTED CITY
   function chooseLocation(city) {
     setLocation({
       name: city.name,
@@ -328,22 +386,34 @@ function App() {
   }
 
   const currentAqi = air?.current?.us_aqi;
+
   const category = getAqiCategory(currentAqi);
+
   const currentWeather = weather?.current;
+
   const hourly = air?.hourly;
 
+  // BEST TIME CALCULATION
   const bestWindow = useMemo(
-    () => getBestWindow(weather?.hourly && air?.hourly ? {
-      ...air.hourly,
-      temperature_2m: weather.hourly.temperature_2m,
-      precipitation_probability: weather.hourly.precipitation_probability,
-      wind_speed_10m: weather.hourly.wind_speed_10m
-    } : null),
+    () => getBestWindow(
+      weather?.hourly && air?.hourly
+        ? {
+            ...air.hourly,
+            temperature_2m: weather.hourly.temperature_2m,
+            precipitation_probability:
+              weather.hourly.precipitation_probability,
+            wind_speed_10m: weather.hourly.wind_speed_10m
+          }
+        : null
+    ),
     [air, weather]
   );
 
+  // HOURLY CHART DATA
   const chartData = useMemo(() => {
-    if (!hourly?.time || !hourly?.us_aqi) return [];
+    if (!hourly?.time || !hourly?.us_aqi) {
+      return [];
+    }
 
     const now = Date.now();
 
@@ -356,17 +426,26 @@ function App() {
       .slice(0, 12);
   }, [hourly]);
 
-  const maxAqi = Math.max(100, ...chartData.map(item => item.value || 0));
+  const maxAqi = Math.max(
+    100,
+    ...chartData.map(item => item.value || 0)
+  );
 
-  const WeatherIcon = getWeatherIcon(currentWeather?.weather_code);
+  const WeatherIcon = getWeatherIcon(
+    currentWeather?.weather_code
+  );
 
   return (
     <div className="app">
 
       {/* SIDEBAR */}
       <aside className="sidebar">
+
         <div className="brand">
-          <div className="brand-icon"><Wind size={23} /></div>
+          <div className="brand-icon">
+            <Wind size={23} />
+          </div>
+
           <div>
             <h2>Clear Air</h2>
             <span>WINDOW</span>
@@ -376,30 +455,44 @@ function App() {
         <p className="menu-label">WORKSPACE</p>
 
         <nav className="navigation">
+
           <a className="nav-item active" href="#dashboard">
-            <LayoutDashboard size={18} /> Dashboard
+            <LayoutDashboard size={18} />
+            Dashboard
           </a>
+
           <a className="nav-item" href="#grounds">
-            <MapPin size={18} /> Explore Grounds
+            <MapPin size={18} />
+            Explore Grounds
           </a>
+
           <a className="nav-item" href="#best-time">
-            <Clock3 size={18} /> Best Time
+            <Clock3 size={18} />
+            Best Time
           </a>
+
           <a className="nav-item" href="#compare">
-            <GitCompareArrows size={18} /> Compare Grounds
+            <GitCompareArrows size={18} />
+            Compare Grounds
           </a>
+
         </nav>
 
         <div className="sidebar-bottom">
+
           <a className="nav-item" href="#data-source">
-            <Settings size={18} /> Data & Sources
+            <Settings size={18} />
+            Data & Sources
           </a>
 
           <div className="help-card">
             <Leaf size={24} />
             <strong>Breathe better.</strong>
-            <span>Make informed decisions before stepping outdoors.</span>
+            <span>
+              Make informed decisions before stepping outdoors.
+            </span>
           </div>
+
         </div>
       </aside>
 
@@ -408,15 +501,19 @@ function App() {
 
         {/* TOP BAR */}
         <header className="topbar">
+
           <div>
             <p className="breadcrumb">Workspace / Overview</p>
             <h2>Air Quality Dashboard</h2>
           </div>
 
           <div className="top-actions">
+
             <div className="location-search">
+
               <div className="search-box">
                 <Search size={17} />
+
                 <input
                   value={searchText}
                   onChange={event => {
@@ -427,12 +524,17 @@ function App() {
                   placeholder="Search any city..."
                   aria-label="Search for a city"
                 />
-                {searching && <LoaderCircle className="spin" size={16} />}
+
+                {searching && (
+                  <LoaderCircle className="spin" size={16} />
+                )}
+
                 <ChevronDown size={15} />
               </div>
 
               {showSuggestions && suggestions.length > 0 && (
                 <div className="suggestions">
+
                   {suggestions.map(city => (
                     <button
                       className="suggestion"
@@ -440,24 +542,34 @@ function App() {
                       onClick={() => chooseLocation(city)}
                     >
                       <MapPin size={16} />
+
                       <span>
                         <strong>{city.name}</strong>
+
                         <small>
-                          {[city.admin1, city.country].filter(Boolean).join(', ')}
+                          {[city.admin1, city.country]
+                            .filter(Boolean)
+                            .join(', ')}
                         </small>
                       </span>
                     </button>
                   ))}
+
                 </div>
               )}
 
-              {showSuggestions && searchText.length >= 2 &&
-                !searching && suggestions.length === 0 &&
-                searchText.toLowerCase() !== location.name.toLowerCase() && (
+              {showSuggestions &&
+                searchText.length >= 2 &&
+                !searching &&
+                suggestions.length === 0 &&
+                searchText.toLowerCase() !==
+                  location.name.toLowerCase() && (
+
                   <div className="suggestions empty-suggestions">
                     No matching cities found.
                   </div>
                 )}
+
             </div>
 
             <button
@@ -467,6 +579,7 @@ function App() {
             >
               <RefreshCw size={17} />
             </button>
+
           </div>
         </header>
 
@@ -474,74 +587,121 @@ function App() {
 
           {/* WELCOME */}
           <div className="welcome">
+
             <div>
-              <p className="eyebrow">YOUR ENVIRONMENT, AT A GLANCE</p>
+              <p className="eyebrow">
+                YOUR ENVIRONMENT, AT A GLANCE
+              </p>
+
               <h1>Know your air. Plan your day.</h1>
+
               <p className="welcome-description">
-                Real-time model estimates and forecasts to help you make smarter outdoor decisions.
+                Real-time model estimates and forecasts to help you
+                make smarter outdoor decisions.
               </p>
             </div>
 
             <div className="date-card">
               <Sun size={19} />
+
               <div>
                 <strong>{formatDate(new Date())}</strong>
                 <span>Local date</span>
               </div>
             </div>
+
           </div>
 
           {/* SELECTED LOCATION */}
           <div className="selected-location">
-            <div className="selected-location-icon"><MapPin size={18} /></div>
+
+            <div className="selected-location-icon">
+              <MapPin size={18} />
+            </div>
+
             <div>
               <span>SELECTED LOCATION</span>
-              <strong>{location.name}, {location.country}</strong>
+
+              <strong>
+                {location.name}, {location.country}
+              </strong>
+
               <small>
                 {location.admin1 ? `${location.admin1} · ` : ''}
-                {location.latitude.toFixed(3)}°, {location.longitude.toFixed(3)}°
+                {location.latitude.toFixed(3)}°,
+                {' '}
+                {location.longitude.toFixed(3)}°
               </small>
             </div>
+
             <div className="location-status">
               <span className="status-dot"></span>
               Forecast location
             </div>
+
           </div>
 
           {/* ERROR STATE */}
           {error && (
             <div className="error-banner">
+
               <AlertCircle size={19} />
+
               <div>
-                <strong>Unable to load environmental data</strong>
+                <strong>
+                  Unable to load environmental data
+                </strong>
                 <p>{error}</p>
               </div>
-              <button onClick={() => setLocation(current => ({ ...current }))}>
+
+              <button
+                onClick={() => setLocation(current => ({ ...current }))}
+              >
                 Try again
               </button>
+
             </div>
           )}
 
           {/* AQI OVERVIEW */}
           <section className="section-block">
+
             <div className="section-heading">
+
               <div>
-                <p className="eyebrow">AIR QUALITY MONITORING</p>
+                <p className="eyebrow">
+                  AIR QUALITY MONITORING
+                </p>
+
                 <h3>Current air quality</h3>
-                <p>Understand the air around your selected location.</p>
+
+                <p>
+                  Understand the air around your selected location.
+                </p>
               </div>
+
               <span className="source-label">
                 <span className="status-dot"></span>
                 {loading ? 'Updating data' : 'Model data'}
               </span>
+
             </div>
 
             <div className="overview-grid">
+
               <div className="aqi-card">
+
                 <div className="aqi-card-top">
+
                   <div>
-                    <span className="card-overline">US AIR QUALITY INDEX</span>
-                    <h2>{loading ? '--' : currentAqi ?? '--'}</h2>
+                    <span className="card-overline">
+                      US AIR QUALITY INDEX
+                    </span>
+
+                    <h2>
+                      {loading ? '--' : currentAqi ?? '--'}
+                    </h2>
+
                     <span
                       className="aqi-status"
                       style={{ backgroundColor: category.color }}
@@ -549,12 +709,15 @@ function App() {
                       {loading ? 'Loading...' : category.label}
                     </span>
                   </div>
+
                   <div className="aqi-visual">
                     <Wind size={52} strokeWidth={1.2} />
                   </div>
+
                 </div>
 
                 <div className="aqi-scale">
+
                   <div className="scale-track">
                     <span className="scale-good"></span>
                     <span className="scale-moderate"></span>
@@ -563,270 +726,467 @@ function App() {
                     <span className="scale-very"></span>
                     <span className="scale-hazard"></span>
                   </div>
+
                   <div className="scale-labels">
-                    <span>Good</span><span>Moderate</span><span>Unhealthy</span>
+                    <span>Good</span>
+                    <span>Moderate</span>
+                    <span>Unhealthy</span>
                   </div>
+
                 </div>
 
                 <p className="aqi-advice">
-                  {loading ? 'Fetching air quality information...' : category.advice}
+                  {loading
+                    ? 'Fetching air quality information...'
+                    : category.advice}
                 </p>
+
               </div>
 
               <div className="weather-card">
+
                 <div className="weather-card-heading">
+
                   <div>
-                    <span className="card-overline">CURRENT CONDITIONS</span>
+                    <span className="card-overline">
+                      CURRENT CONDITIONS
+                    </span>
+
                     <h3>Local weather</h3>
                   </div>
+
                   <WeatherIcon size={32} />
+
                 </div>
 
                 <div className="temperature">
-                  {loading ? '--' : currentWeather?.temperature_2m ?? '--'}
+                  {loading
+                    ? '--'
+                    : currentWeather?.temperature_2m ?? '--'}
+
                   <sup>°C</sup>
                 </div>
+
                 <p className="weather-description">
-                  {loading ? 'Loading weather...' : getWeatherDescription(currentWeather?.weather_code)}
+                  {loading
+                    ? 'Loading weather...'
+                    : getWeatherDescription(currentWeather?.weather_code)}
                 </p>
 
                 <div className="weather-details">
+
                   <div>
                     <Droplets size={17} />
                     <span>Humidity</span>
-                    <strong>{loading ? '--' : `${currentWeather?.relative_humidity_2m ?? '--'}%`}</strong>
+
+                    <strong>
+                      {loading
+                        ? '--'
+                        : `${currentWeather?.relative_humidity_2m ?? '--'}%`}
+                    </strong>
                   </div>
+
                   <div>
                     <Wind size={17} />
                     <span>Wind</span>
-                    <strong>{loading ? '--' : `${currentWeather?.wind_speed_10m ?? '--'} km/h`}</strong>
+
+                    <strong>
+                      {loading
+                        ? '--'
+                        : `${currentWeather?.wind_speed_10m ?? '--'} km/h`}
+                    </strong>
                   </div>
+
                   <div>
                     <Thermometer size={17} />
                     <span>Feels like</span>
-                    <strong>{loading ? '--' : `${currentWeather?.apparent_temperature ?? '--'}°C`}</strong>
+
+                    <strong>
+                      {loading
+                        ? '--'
+                        : `${currentWeather?.apparent_temperature ?? '--'}°C`}
+                    </strong>
                   </div>
+
                   <div>
                     <Sun size={17} />
                     <span>UV index</span>
-                    <strong>{loading ? '--' : currentWeather?.uv_index ?? '--'}</strong>
+
+                    <strong>
+                      {loading
+                        ? '--'
+                        : currentWeather?.uv_index ?? '--'}
+                    </strong>
                   </div>
+
                 </div>
+
               </div>
+
             </div>
           </section>
 
           {/* POLLUTANTS */}
           <section className="section-block">
+
             <div className="section-heading">
+
               <div>
-                <p className="eyebrow">POLLUTANT BREAKDOWN</p>
+                <p className="eyebrow">
+                  POLLUTANT BREAKDOWN
+                </p>
+
                 <h3>What's in the air?</h3>
-                <p>Current concentrations of key atmospheric pollutants.</p>
+
+                <p>
+                  Current concentrations of key atmospheric pollutants.
+                </p>
               </div>
+
             </div>
 
             <div className="pollutant-grid">
+
               {pollutantInfo.map(item => {
                 const Icon = item.icon;
                 const value = air?.current?.[item.key];
 
                 return (
                   <div className="pollutant-card" key={item.key}>
+
                     <div className="pollutant-card-top">
-                      <div className="pollutant-icon"><Icon size={19} /></div>
+                      <div className="pollutant-icon">
+                        <Icon size={19} />
+                      </div>
+
                       <span>{item.label}</span>
                     </div>
-                    <h3>{loading ? '--' : value == null ? '--' : Number(value).toFixed(1)}</h3>
-                    <span className="pollutant-unit">{item.unit}</span>
+
+                    <h3>
+                      {loading
+                        ? '--'
+                        : value == null
+                          ? '--'
+                          : Number(value).toFixed(1)}
+                    </h3>
+
+                    <span className="pollutant-unit">
+                      {item.unit}
+                    </span>
+
                     <p>{item.description}</p>
+
                   </div>
                 );
               })}
+
             </div>
           </section>
 
           {/* FORECAST AND BEST TIME */}
           <section className="content-grid">
+
             <div className="panel forecast-panel">
+
               <div className="panel-heading">
+
                 <div>
                   <p className="eyebrow">NEXT FEW HOURS</p>
                   <h3>Hourly AQI forecast</h3>
-                  <p>Forecasted US AQI for {location.name}.</p>
+
+                  <p>
+                    Forecasted US AQI for {location.name}.
+                  </p>
                 </div>
+
                 <span className="mini-tag">Today</span>
+
               </div>
 
               {loading ? (
-                <div className="loading-state"><LoaderCircle className="spin" /> Loading forecast...</div>
+                <div className="loading-state">
+                  <LoaderCircle className="spin" />
+                  Loading forecast...
+                </div>
               ) : chartData.length ? (
+
                 <>
                   <div className="chart">
-                    {chartData.map((item, index) => (
+
+                    {chartData.map((item) => (
                       <div className="chart-column" key={item.time}>
-                        <span className="chart-value">{item.value ?? '--'}</span>
+
+                        <span className="chart-value">
+                          {item.value ?? '--'}
+                        </span>
+
                         <div className="bar-background">
                           <div
                             className="bar"
                             style={{
-                              height: `${Math.max(3, (item.value / maxAqi) * 100)}%`,
-                              backgroundColor: getAqiCategory(item.value).color
+                              height: `${Math.max(
+                                3,
+                                (item.value / maxAqi) * 100
+                              )}%`,
+                              backgroundColor:
+                                getAqiCategory(item.value).color
                             }}
                           />
                         </div>
-                        <span className="chart-time">{formatHour(item.time)}</span>
+
+                        <span className="chart-time">
+                          {formatHour(item.time)}
+                        </span>
+
                       </div>
                     ))}
+
                   </div>
+
                   <p className="chart-note">
-                    Lower AQI generally indicates better air quality. Forecast values are estimates.
+                    Lower AQI generally indicates better air quality.
+                    Forecast values are estimates.
                   </p>
                 </>
+
               ) : (
-                <div className="loading-state">Hourly forecast is unavailable.</div>
+                <div className="loading-state">
+                  Hourly forecast is unavailable.
+                </div>
               )}
+
             </div>
 
-            <div className="panel recommendation-panel" id="best-time">
+            <div
+              className="panel recommendation-panel"
+              id="best-time"
+            >
+
               <div className="recommendation-heading">
-                <div className="recommendation-icon"><Clock3 size={20} /></div>
+                <div className="recommendation-icon">
+                  <Clock3 size={20} />
+                </div>
+
                 <span>SMART OUTDOOR INSIGHT</span>
               </div>
 
               <h3>Find your clear window.</h3>
+
               <p>
-                We look at upcoming air quality and weather conditions to suggest a potentially better outdoor time.
+                We look at upcoming air quality and weather conditions
+                to suggest a potentially better outdoor time.
               </p>
 
               {loading ? (
+
                 <div className="recommended-time">
                   <span>Finding a suitable window...</span>
                   <LoaderCircle className="spin" />
                 </div>
+
               ) : bestWindow ? (
+
                 <div className="recommended-time">
+
                   <span>Lowest-scoring-hour AQI candidate</span>
+
                   <h2>{formatHour(bestWindow.time)}</h2>
+
                   <div className="recommendation-facts">
                     <span>AQI: {bestWindow.aqi}</span>
                     <span>{bestWindow.temperature ?? '--'}°C</span>
                   </div>
+
                   <small>{bestWindow.category.label}</small>
+
                 </div>
+
               ) : (
+
                 <div className="recommended-time">
-                  <span>Forecast data is not available to calculate a time.</span>
+                  <span>
+                    Forecast data is not available to calculate a time.
+                  </span>
                 </div>
+
               )}
 
               <p className="recommendation-disclaimer">
-                This is a forecast-based suggestion, not a medical or safety guarantee. Check local advisories before exercising.
+                This is a forecast-based suggestion, not a medical
+                or safety guarantee. Check local advisories before exercising.
               </p>
+
             </div>
           </section>
 
-          {/* ADDITIONAL INFORMATION */}
+          {/* ENVIRONMENTAL SNAPSHOT */}
           <section className="section-block insight-section">
+
             <div className="section-heading">
+
               <div>
-                <p className="eyebrow">ENVIRONMENTAL SNAPSHOT</p>
+                <p className="eyebrow">
+                  ENVIRONMENTAL SNAPSHOT
+                </p>
+
                 <h3>What should you know?</h3>
-                <p>A quick guide to interpreting today's conditions.</p>
+
+                <p>
+                  A quick guide to interpreting today's conditions.
+                </p>
               </div>
+
             </div>
 
             <div className="insight-grid">
+
               <div className="insight-card">
-                <div className="insight-icon"><Activity size={20} /></div>
+                <div className="insight-icon">
+                  <Activity size={20} />
+                </div>
+
                 <h4>Air quality</h4>
-                <p>{loading ? 'Loading...' : category.advice}</p>
-              </div>
-              <div className="insight-card">
-                <div className="insight-icon"><Droplets size={20} /></div>
-                <h4>Humidity</h4>
+
                 <p>
-                  {loading ? 'Loading...' :
-                    currentWeather?.relative_humidity_2m >= 70
+                  {loading ? 'Loading...' : category.advice}
+                </p>
+              </div>
+
+              <div className="insight-card">
+                <div className="insight-icon">
+                  <Droplets size={20} />
+                </div>
+
+                <h4>Humidity</h4>
+
+                <p>
+                  {loading
+                    ? 'Loading...'
+                    : currentWeather?.relative_humidity_2m >= 70
                       ? 'Humidity is relatively high. Stay hydrated during outdoor activity.'
                       : 'Check how humidity and temperature together affect your comfort outdoors.'}
                 </p>
               </div>
+
               <div className="insight-card">
-                <div className="insight-icon"><Sun size={20} /></div>
+                <div className="insight-icon">
+                  <Sun size={20} />
+                </div>
+
                 <h4>UV exposure</h4>
+
                 <p>
-                  {loading ? 'Loading...' :
-                    currentWeather?.uv_index >= 6
+                  {loading
+                    ? 'Loading...'
+                    : currentWeather?.uv_index >= 6
                       ? 'UV levels may be high. Consider sun protection when outdoors.'
                       : 'Check the UV index before spending extended time in direct sunlight.'}
                 </p>
               </div>
+
             </div>
           </section>
 
-          {/* GROUNDS AND COMPARISON PLACEHOLDERS */}
-          <section className="section-block future-section" id="grounds">
+          {/* GROUND EXPLORER */}
+          <section
+            className="section-block future-section"
+            id="grounds"
+          >
+
+            <GroundMap
+              latitude={location.latitude}
+              longitude={location.longitude}
+              cityName={location.name}
+            />
+
+          </section>
+
+          {/* COMPARE GROUNDS */}
+          <section
+            className="section-block future-section"
+            id="compare"
+          >
+
             <div className="section-heading">
+
               <div>
-                <p className="eyebrow">DISCOVER OUTDOOR SPACES</p>
-                <h3>Explore grounds</h3>
-                <p>Find parks, sports grounds and open spaces near your selected city.</p>
-              </div>
-            </div>
-            <div className="feature-placeholder">
-              <div className="placeholder-icon"><LocateFixed size={25} /></div>
-              <div>
-                <h4>Ground discovery is the next module</h4>
+                <p className="eyebrow">
+                  MAKE A BETTER CHOICE
+                </p>
+
+                <h3>Compare grounds</h3>
+
                 <p>
-                  This section will show nearby grounds once we connect a places data source and location search.
+                  Compare air quality and weather across different
+                  outdoor locations.
                 </p>
               </div>
-            </div>
-          </section>
 
-          <section className="section-block future-section" id="compare">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">MAKE A BETTER CHOICE</p>
-                <h3>Compare grounds</h3>
-                <p>Compare air quality and weather across different outdoor locations.</p>
-              </div>
             </div>
+
             <div className="feature-placeholder">
-              <div className="placeholder-icon"><GitCompareArrows size={25} /></div>
+
+              <div className="placeholder-icon">
+                <GitCompareArrows size={25} />
+              </div>
+
               <div>
                 <h4>Location comparison is coming next</h4>
+
                 <p>
-                  We'll add side-by-side AQI, pollutant and weather comparisons after ground discovery is connected.
+                  We'll add side-by-side AQI, pollutant and weather
+                  comparisons after ground discovery is connected.
                 </p>
               </div>
+
             </div>
+
           </section>
 
           {/* DATA SOURCE */}
           <section className="source-panel" id="data-source">
-            <div className="source-icon"><CheckCircle2 size={20} /></div>
-            <div>
-              <h4>About this data</h4>
-              <p>
-                Air-quality information is supplied by Open-Meteo's air-quality forecast API.
-                Weather information is supplied by Open-Meteo's forecast API.
-                US AQI is a model-derived estimate, not an official CPCB station measurement.
-              </p>
-              <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-                Open-Meteo data and documentation <ArrowUpRight size={13} />
-              </a>
-              {lastUpdated && (
-                <small>Last successfully updated: {lastUpdated.toLocaleTimeString()}</small>
-              )}
+
+            <div className="source-icon">
+              <CheckCircle2 size={20} />
             </div>
+
+            <div>
+
+              <h4>About this data</h4>
+
+              <p>
+                Air-quality information is supplied by Open-Meteo's
+                air-quality forecast API. Weather information is
+                supplied by Open-Meteo's forecast API. US AQI is a
+                model-derived estimate, not an official CPCB station
+                measurement.
+              </p>
+
+              <a
+                href="https://open-meteo.com/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open-Meteo data and documentation
+                <ArrowUpRight size={13} />
+              </a>
+
+              {lastUpdated && (
+                <small>
+                  Last successfully updated: {lastUpdated.toLocaleTimeString()}
+                </small>
+              )}
+
+            </div>
+
           </section>
 
+          {/* FOOTER */}
           <footer>
             <span>Clear Air Window</span>
             <span>Know your air. Plan your day.</span>
           </footer>
+
         </section>
       </main>
     </div>
