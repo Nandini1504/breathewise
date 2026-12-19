@@ -12,6 +12,10 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
+// AWS API Gateway URL
+const BACKEND_URL =
+  "https://0uz351rj4m.execute-api.ap-south-1.amazonaws.com";
+
 // Fix Leaflet marker icons
 delete L.Icon.Default.prototype._getIconUrl;
 
@@ -48,86 +52,52 @@ export default function GroundMap({
 
   const position = [latitude, longitude];
 
-  // Fetch nearby sports grounds
+  // Fetch nearby grounds from Python AWS Lambda backend
   async function findGrounds() {
     setLoading(true);
     setError("");
     setGrounds([]);
 
-    const query = `
-      [out:json][timeout:40];
-      (
-        node["leisure"~"pitch|sports_centre|stadium"](around:8000,${latitude},${longitude});
-        way["leisure"~"pitch|sports_centre|stadium"](around:8000,${latitude},${longitude});
-        relation["leisure"~"pitch|sports_centre|stadium"](around:8000,${latitude},${longitude});
-
-        node["sport"](around:8000,${latitude},${longitude});
-        way["sport"](around:8000,${latitude},${longitude});
-      );
-      out center tags;
-    `;
-
-    const servers = [
-      "https://overpass-api.de/api/interpreter",
-      "https://overpass.kumi.systems/api/interpreter",
-      "https://overpass.private.coffee/api/interpreter"
-    ];
-
-    let data = null;
-    let lastError = "";
-
     try {
-      // Try backup servers one by one
-      for (const server of servers) {
-        try {
-          const response = await fetch(server, {
-            method: "POST",
-            headers: {
-              "Content-Type":
-                "application/x-www-form-urlencoded"
-            },
-            body: new URLSearchParams({
-              data: query
-            }),
-            signal: AbortSignal.timeout(45000)
-          });
+      const params = new URLSearchParams({
+        latitude: String(latitude),
+        longitude: String(longitude),
+        radius_km: "8"
+      });
 
-          if (!response.ok) {
-            lastError = `Server returned ${response.status}`;
-            continue;
-          }
+      const response = await fetch(
+        `${BACKEND_URL}/grounds/nearby?${params}`
+      );
 
-          data = await response.json();
-          break;
-
-        } catch (err) {
-          lastError = err.message;
-        }
-      }
-
-      if (!data) {
+      if (!response.ok) {
         throw new Error(
-          lastError || "All map servers are unavailable."
+          `Backend returned ${response.status}`
         );
       }
 
-      // Convert API results into ground objects
-      const results = data.elements
+      const data = await response.json();
+
+      // Convert backend response into map-friendly objects
+      const results = (data.grounds || [])
         .map((place) => ({
-          id: `${place.type}-${place.id}`,
+          id: place.ground_id,
 
           name:
-            place.tags?.name ||
+            place.name ||
             "Unnamed Sports Ground",
 
           type:
-            place.tags?.sport ||
-            place.tags?.leisure ||
+            place.facility_type ||
             "Sports facility",
 
-          lat: place.lat ?? place.center?.lat,
+          sports:
+            place.sports || [],
 
-          lon: place.lon ?? place.center?.lon
+          lat: place.latitude,
+
+          lon: place.longitude,
+
+          distance: place.distance_km
         }))
         .filter(
           (place) =>
@@ -227,7 +197,16 @@ export default function GroundMap({
                 <Popup>
                   <strong>{ground.name}</strong>
                   <br />
+
                   {ground.type}
+                  <br />
+
+                  Distance: {ground.distance.toFixed(2)} km
+                  <br />
+
+                  Sports: {ground.sports.length > 0
+                    ? ground.sports.join(", ")
+                    : "Not specified"}
                 </Popup>
               </Marker>
             ))}
@@ -270,7 +249,15 @@ export default function GroundMap({
             >
               <strong>{ground.name}</strong>
 
-              <span>{ground.type}</span>
+              <span>
+                {ground.sports.length > 0
+                  ? ground.sports.join(", ")
+                  : ground.type}
+              </span>
+
+              <span>
+                {ground.distance.toFixed(2)} km away
+              </span>
             </div>
           ))}
 
