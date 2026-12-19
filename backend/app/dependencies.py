@@ -14,6 +14,7 @@ from .services.overpass_client import OverpassClient
 from .services.overpass_ground_source import OverpassGroundSource
 from .services.curated_ground_source import CuratedGroundSource
 from .services.ground_source_selector import GroundSourceSelector
+from .services.dynamodb_service import DynamoDBService
 
 
 @lru_cache
@@ -46,3 +47,6 @@ def get_ground_source() -> GroundSourceSelector:
             settings.curated_ground_dataset_path
         ),
     )
+@lru_cache
+def get_dynamodb_service() -> DynamoDBService:
+    return DynamoDBService()
