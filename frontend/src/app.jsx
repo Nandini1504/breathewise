@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import {
   Wind,
@@ -37,8 +36,7 @@ const DEFAULT_LOCATION = {
   longitude: 80.3319
 };
 
-const AIR_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
-const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
+const BACKEND_URL = 'https://0uz351rj4m.execute-api.ap-south-1.amazonaws.com';
 const GEO_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 
 const pollutantInfo = [
@@ -259,7 +257,7 @@ function App() {
     };
   }, [searchText, location.name]);
 
-  // FETCH AIR QUALITY AND WEATHER
+  // FETCH CURRENT AIR QUALITY AND WEATHER FROM AWS
   useEffect(() => {
     const controller = new AbortController();
 
@@ -270,90 +268,40 @@ function App() {
       try {
         const params = new URLSearchParams({
           latitude: location.latitude,
-          longitude: location.longitude,
-
-          current: [
-            'us_aqi',
-            'pm2_5',
-            'pm10',
-            'carbon_monoxide',
-            'nitrogen_dioxide',
-            'sulphur_dioxide',
-            'ozone'
-          ].join(','),
-
-          hourly: [
-            'us_aqi',
-            'pm2_5',
-            'pm10'
-          ].join(','),
-
-          forecast_days: '1',
-          timezone: 'auto'
+          longitude: location.longitude
         });
 
-        const weatherParams = new URLSearchParams({
-          latitude: location.latitude,
-          longitude: location.longitude,
+        const response = await fetch(
+          `${BACKEND_URL}/aqi?${params}`,
+          {
+            signal: controller.signal
+          }
+        );
 
-          current: [
-            'temperature_2m',
-            'relative_humidity_2m',
-            'apparent_temperature',
-            'precipitation',
-            'weather_code',
-            'wind_speed_10m',
-            'uv_index'
-          ].join(','),
+        if (!response.ok) {
+          throw new Error('Unable to fetch data from AWS backend.');
+        }
 
-          hourly: [
-            'temperature_2m',
-            'relative_humidity_2m',
-            'wind_speed_10m',
-            'uv_index',
-            'precipitation_probability'
-          ].join(','),
+        const data = await response.json();
 
-          forecast_days: '1',
-          timezone: 'auto'
+        if (!data.success || !data.airQuality || !data.weather) {
+          throw new Error('Environmental data is unavailable.');
+        }
+
+        // Keep the existing dashboard data structure.
+        setAir({
+          current: data.airQuality
         });
 
-        const [airResponse, weatherResponse] = await Promise.all([
-          fetch(`${AIR_URL}?${params}`, {
-            signal: controller.signal
-          }),
+        setWeather({
+          current: data.weather
+        });
 
-          fetch(`${WEATHER_URL}?${weatherParams}`, {
-            signal: controller.signal
-          })
-        ]);
-
-        if (!airResponse.ok || !weatherResponse.ok) {
-          throw new Error(
-            'The weather service could not return data. Please try again.'
-          );
-        }
-
-        const [airData, weatherData] = await Promise.all([
-          airResponse.json(),
-          weatherResponse.json()
-        ]);
-
-        if (!airData.current || !weatherData.current) {
-          throw new Error(
-            'Data is currently unavailable for this location.'
-          );
-        }
-
-        setAir(airData);
-        setWeather(weatherData);
         setLastUpdated(new Date());
 
       } catch (err) {
         if (err.name !== 'AbortError') {
-          setError(
-            err.message || 'Something went wrong while fetching data.'
-          );
+          setError(err.message || 'Something went wrong.');
 
           setAir(null);
           setWeather(null);
