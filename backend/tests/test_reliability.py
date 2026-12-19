@@ -402,6 +402,10 @@ _ENV_NAMES = (
     "CPCB_TOTAL_BUDGET_SECONDS",
     "CPCB_RETRY_BACKOFF_SECONDS",
     "CPCB_CACHE_TTL_SECONDS",
+    "OPEN_METEO_FALLBACK_ENABLED",
+    "OPEN_METEO_TIMEOUT_SECONDS",
+    "OPEN_METEO_CACHE_TTL_SECONDS",
+    "OPEN_METEO_CACHE_MAX_ENTRIES",
 )
 
 
@@ -421,6 +425,10 @@ def test_default_settings(clean_env):
     assert settings.max_total_retries == 6
     assert settings.total_budget_seconds == 60.0
     assert settings.cache_ttl_seconds == 900  # the 15-minute cache
+    assert settings.open_meteo_fallback_enabled is True
+    assert settings.open_meteo_timeout_seconds == 5.0
+    assert settings.open_meteo_cache_ttl_seconds == 900
+    assert settings.open_meteo_cache_max_entries == 128
 
 
 def test_settings_can_be_overridden(clean_env):
@@ -429,6 +437,10 @@ def test_settings_can_be_overridden(clean_env):
     clean_env.setenv("CPCB_MAX_RETRIES", "1")
     clean_env.setenv("CPCB_MAX_TOTAL_RETRIES", "3")
     clean_env.setenv("CPCB_TOTAL_BUDGET_SECONDS", "90")
+    clean_env.setenv("OPEN_METEO_FALLBACK_ENABLED", "false")
+    clean_env.setenv("OPEN_METEO_TIMEOUT_SECONDS", "2.5")
+    clean_env.setenv("OPEN_METEO_CACHE_TTL_SECONDS", "300")
+    clean_env.setenv("OPEN_METEO_CACHE_MAX_ENTRIES", "32")
     settings = load_settings()
 
     assert settings.timeout_seconds == 45.0
@@ -436,6 +448,10 @@ def test_settings_can_be_overridden(clean_env):
     assert settings.max_attempts == 2
     assert settings.max_total_retries == 3
     assert settings.total_budget_seconds == 90.0
+    assert settings.open_meteo_fallback_enabled is False
+    assert settings.open_meteo_timeout_seconds == 2.5
+    assert settings.open_meteo_cache_ttl_seconds == 300
+    assert settings.open_meteo_cache_max_entries == 32
 
 
 @pytest.mark.parametrize("bad", ["abc", "0", "-5", "nan", "inf"])
@@ -443,11 +459,13 @@ def test_bad_timeout_values_fall_back_to_defaults(clean_env, bad):
     clean_env.setenv("CPCB_TIMEOUT_SECONDS", bad)
     clean_env.setenv("CPCB_CONNECT_TIMEOUT_SECONDS", bad)
     clean_env.setenv("CPCB_TOTAL_BUDGET_SECONDS", bad)
+    clean_env.setenv("OPEN_METEO_TIMEOUT_SECONDS", bad)
     settings = load_settings()
 
     assert settings.timeout_seconds == 30.0
     assert settings.connect_timeout_seconds == 10.0
     assert settings.total_budget_seconds == 60.0
+    assert settings.open_meteo_timeout_seconds == 5.0
 
 
 def test_bad_retry_values_fall_back_to_defaults(clean_env):

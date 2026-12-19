@@ -3,10 +3,11 @@
 from fastapi import APIRouter, Depends, Query
 
 from ..config import Settings
-from ..dependencies import get_cpcb_client, get_settings
+from ..dependencies import get_cpcb_client, get_open_meteo_client, get_settings
 from ..schemas import AirCurrentResponse, ErrorResponse
 from ..services.air_service import get_current_air
 from ..services.cpcb_client import CpcbClient
+from ..services.open_meteo_client import OpenMeteoClient
 
 router = APIRouter(prefix="/air", tags=["air quality"])
 
@@ -33,6 +34,7 @@ async def current_air(
         description="Only consider stations within this many km",
     ),
     client: CpcbClient = Depends(get_cpcb_client),
+    open_meteo_client: OpenMeteoClient = Depends(get_open_meteo_client),
     settings: Settings = Depends(get_settings),
 ) -> AirCurrentResponse:
     """Returns pollutant readings from the nearest CPCB station that has usable data.
@@ -44,6 +46,7 @@ async def current_air(
     """
     return await get_current_air(
         client=client,
+        open_meteo_client=open_meteo_client,
         settings=settings,
         latitude=latitude,
         longitude=longitude,

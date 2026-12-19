@@ -12,9 +12,10 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.dependencies import get_cpcb_client
+from app.dependencies import get_cpcb_client, get_open_meteo_client, get_settings
 from app.main import create_app
 from app.services.cpcb_client import CpcbClient
+from app.services.open_meteo_client import OpenMeteoClient
 from app.services.cpcb_parser import IST
 
 # A fake key. Tests check this exact text never appears in responses or logs.
@@ -168,9 +169,35 @@ def make_client(handler, **overrides) -> CpcbClient:
     return CpcbClient(settings, transport=httpx.MockTransport(handler), sleep=sleep, **extra)
 
 
-def call_air(client: CpcbClient, **params):
-    """GET /air/current using the given client."""
+def make_open_meteo_client(handler, **overrides) -> OpenMeteoClient:
+    """Build an Open-Meteo client backed by an in-memory transport."""
+    clock = overrides.pop("clock", None)
+    settings = Settings(**overrides)
+    extra = {"clock": clock} if clock is not None else {}
+    return OpenMeteoClient(
+        settings,
+        transport=httpx.MockTransport(handler),
+        **extra,
+    )
+
+
+def call_air(
+    client: CpcbClient,
+    *,
+    open_meteo_client: OpenMeteoClient | None = None,
+    settings: Settings | None = None,
+    **params,
+):
+    """GET /air/current with all upstream clients mocked."""
+    if open_meteo_client is None:
+        open_meteo_client = make_open_meteo_client(
+            lambda request: httpx.Response(503)
+        )
+
     app = create_app()
     app.dependency_overrides[get_cpcb_client] = lambda: client
+    app.dependency_overrides[get_open_meteo_client] = lambda: open_meteo_client
+    if settings is not None:
+        app.dependency_overrides[get_settings] = lambda: settings
     with TestClient(app) as test_client:
         return test_client.get("/air/current", params=params)

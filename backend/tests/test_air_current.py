@@ -4,15 +4,46 @@ import logging
 
 import httpx
 
+from app.config import Settings
+
 from .helpers import (
     LIVE_SAMPLE_RECORD,
     QUERY,
     SENTINEL_KEY,
     call_air,
     make_client,
+    make_open_meteo_client,
     records_handler,
     row,
 )
+
+
+OPEN_METEO_PAYLOAD = {
+    "latitude": 23.2599,
+    "longitude": 77.4126,
+    "current": {
+        "time": "2026-12-19T12:00:00Z",
+        "pm10": 30.2,
+        "pm2_5": 18.4,
+        "carbon_monoxide": 210.0,
+        "nitrogen_dioxide": 12.5,
+        "sulphur_dioxide": 3.2,
+        "ozone": 44.1,
+        "us_aqi": 52,
+    },
+    "current_units": {
+        "pm10": "μg/m³",
+        "pm2_5": "μg/m³",
+        "carbon_monoxide": "μg/m³",
+        "nitrogen_dioxide": "μg/m³",
+        "sulphur_dioxide": "μg/m³",
+        "ozone": "μg/m³",
+    },
+}
+
+
+def open_meteo_handler(request):
+    return httpx.Response(200, json=OPEN_METEO_PAYLOAD)
 
 
 # --------------------------------------------------------------------------
@@ -49,6 +80,142 @@ def test_never_calculates_an_aqi_and_never_claims_model_data():
     assert "No AQI is calculated" in body["aqi"]["reason"]
     assert body["source"]["kind"] == "station_measurement"
     assert "no model estimates" in body["source"]["note"]
+
+
+def test_cpcb_success_does_not_call_open_meteo():
+    calls = []
+
+    def fallback_handler(request):
+        calls.append(1)
+        return httpx.Response(200, json=OPEN_METEO_PAYLOAD)
+
+    body = call_air(
+        make_client(records_handler([row("Test Station A", "PM10", "93")])),
+        open_meteo_client=make_open_meteo_client(fallback_handler),
+        **QUERY,
+    ).json()
+
+    assert body["status"] == "ok"
+    assert body["source"]["kind"] == "station_measurement"
+    assert calls == []
+
+
+def test_no_nearby_station_uses_model_estimate_with_precise_reason():
+    records = [row("Far Station", "PM10", "10", lat="27.5000", lon="80.3000")]
+    body = call_air(
+        make_client(records_handler(records)),
+        open_meteo_client=make_open_meteo_client(open_meteo_handler),
+        **QUERY,
+        max_distance_km=25,
+    ).json()
+
+    assert body["status"] == "model_estimate"
+    assert body["source"]["kind"] == "model_estimate"
+    assert body["fallback"] == {
+        "used": True,
+        "reason": "no_nearby_station",
+        "cpcb_status": "no_station_in_range",
+    }
+    assert body["station"] is None
+    assert body["observed_at"] is None
+    assert body["age_minutes"] is None
+    assert body["is_stale"] is None
+    assert body["estimate"]["provider"] == "Open-Meteo"
+    assert body["estimate"]["valid_at"] == "2026-12-19T12:00:00Z"
+    assert body["estimate"]["grid_latitude"] == 23.2599
+    assert body["estimate"]["grid_longitude"] == 77.4126
+    assert "Open-Meteo" in body["estimate"]["attribution"]
+    assert "CAMS" in body["estimate"]["attribution"]
+    assert body["pollutants"]["pm10"]["value"] == 30.2
+    assert body["pollutants"]["pm10"]["average"] is None
+    assert body["pollutants"]["pm10"]["minimum"] is None
+    assert body["pollutants"]["pm10"]["maximum"] is None
+    assert body["aqi"]["standard"] == "US AQI"
+    assert body["aqi"]["value"] == 52
+    assert "not CPCB NAQI" in body["aqi"]["reason"]
+
+
+def test_stale_cpcb_station_triggers_model_estimate():
+    records = [row("Test Station A", "PM10", "93", minutes_ago=200)]
+    body = call_air(
+        make_client(records_handler(records)),
+        open_meteo_client=make_open_meteo_client(open_meteo_handler),
+        **QUERY,
+    ).json()
+
+    assert body["status"] == "model_estimate"
+    assert body["fallback"]["reason"] == "no_recent_data"
+    assert body["fallback"]["cpcb_status"] == "no_recent_data"
+
+
+def test_empty_cpcb_feed_triggers_model_estimate_with_no_data_reason():
+    body = call_air(
+        make_client(records_handler([])),
+        open_meteo_client=make_open_meteo_client(open_meteo_handler),
+        **QUERY,
+    ).json()
+
+    assert body["status"] == "model_estimate"
+    assert body["fallback"]["reason"] == "no_data"
+    assert body["fallback"]["cpcb_status"] == "no_data"
+
+
+def test_cpcb_timeout_triggers_model_estimate_with_upstream_reason():
+    def timeout_handler(request):
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    body = call_air(
+        make_client(timeout_handler),
+        open_meteo_client=make_open_meteo_client(open_meteo_handler),
+        **QUERY,
+    ).json()
+
+    assert body["status"] == "model_estimate"
+    assert body["fallback"]["reason"] == "timeout_or_upstream_failure"
+    assert body["fallback"]["cpcb_status"] is None
+
+
+def test_fallback_failure_preserves_cpcb_no_data_status():
+    body = call_air(
+        make_client(records_handler([])),
+        open_meteo_client=make_open_meteo_client(
+            lambda request: httpx.Response(503)
+        ),
+        **QUERY,
+    ).json()
+
+    assert body["status"] == "no_data"
+    assert body["source"]["kind"] == "station_measurement"
+
+
+def test_malformed_fallback_preserves_cpcb_timeout_error():
+    def timeout_handler(request):
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    malformed_payload = dict(OPEN_METEO_PAYLOAD)
+    malformed_payload["current"] = dict(
+        OPEN_METEO_PAYLOAD["current"], time="not-a-time"
+    )
+    response = call_air(
+        make_client(timeout_handler),
+        open_meteo_client=make_open_meteo_client(
+            lambda request: httpx.Response(200, json=malformed_payload)
+        ),
+        **QUERY,
+    )
+
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "upstream_timeout"
+
+
+def test_fallback_disabled_preserves_no_data_status():
+    settings = Settings(open_meteo_fallback_enabled=False)
+    body = call_air(
+        make_client(records_handler([])), settings=settings, **QUERY
+    ).json()
+
+    assert body["status"] == "no_data"
+    assert body["source"]["kind"] == "station_measurement"
 
 
 def test_coverage_is_not_overstated():
@@ -139,9 +306,12 @@ def test_live_sample_structure_end_to_end():
     assert body["aqi"]["available"] is False
 
 
-def test_stale_reading_is_flagged_but_returned():
+def test_stale_reading_is_flagged_but_returned_when_fallback_disabled():
     records = [row("Test Station A", "PM10", "93", minutes_ago=200)]  # > 180 min
-    body = call_air(make_client(records_handler(records)), **QUERY).json()
+    settings = Settings(open_meteo_fallback_enabled=False)
+    body = call_air(
+        make_client(records_handler(records)), settings=settings, **QUERY
+    ).json()
 
     assert body["status"] == "ok"
     assert body["is_stale"] is True
@@ -266,25 +436,46 @@ def test_results_are_cached_between_requests():
 
 def test_missing_api_key_gives_503_and_makes_no_request():
     calls = []
+    fallback_calls = []
 
     def handler(request):
         calls.append(1)
         return httpx.Response(200, json={"records": []})
 
-    response = call_air(make_client(handler, api_key=None), **QUERY)
+    def fallback_handler(request):
+        fallback_calls.append(1)
+        return httpx.Response(200, json=OPEN_METEO_PAYLOAD)
+
+    response = call_air(
+        make_client(handler, api_key=None),
+        open_meteo_client=make_open_meteo_client(fallback_handler),
+        **QUERY,
+    )
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "api_key_not_configured"
     assert "DATA_GOV_IN_API_KEY" in response.json()["error"]["message"]
     assert calls == []
+    assert fallback_calls == []
 
 
-def test_rejected_key_gives_502():
+def test_rejected_key_gives_502_without_fallback():
+    fallback_calls = []
+
+    def fallback_handler(request):
+        fallback_calls.append(1)
+        return httpx.Response(200, json=OPEN_METEO_PAYLOAD)
+
     handler = lambda request: httpx.Response(401, json={"error": "nope"})  # noqa: E731
-    response = call_air(make_client(handler), **QUERY)
+    response = call_air(
+        make_client(handler),
+        open_meteo_client=make_open_meteo_client(fallback_handler),
+        **QUERY,
+    )
 
     assert response.status_code == 502
     assert response.json()["error"]["code"] == "upstream_rejected_key"
+    assert fallback_calls == []
 
 
 def test_rate_limit_gives_503():
@@ -312,6 +503,29 @@ def test_timeout_gives_504():
 
     assert response.status_code == 504
     assert response.json()["error"]["code"] == "upstream_timeout"
+
+
+def test_fallback_disabled_preserves_timeout_error():
+    def handler(request):
+        raise httpx.ReadTimeout("took too long", request=request)
+
+    settings = Settings(open_meteo_fallback_enabled=False)
+    response = call_air(make_client(handler), settings=settings, **QUERY)
+
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "upstream_timeout"
+
+
+def test_cpcb_rate_limit_uses_model_estimate():
+    handler = lambda request: httpx.Response(429)  # noqa: E731
+    body = call_air(
+        make_client(handler),
+        open_meteo_client=make_open_meteo_client(open_meteo_handler),
+        **QUERY,
+    ).json()
+
+    assert body["status"] == "model_estimate"
+    assert body["fallback"]["reason"] == "timeout_or_upstream_failure"
 
 
 def test_invalid_json_gives_502():

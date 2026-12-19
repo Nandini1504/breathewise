@@ -26,6 +26,7 @@ load_dotenv(_ENV_FILE)
 # data.gov.in resource page itself, so please confirm it works with your key.
 # It can be overridden with the CPCB_RESOURCE_ID environment variable.
 DEFAULT_RESOURCE_ID = "3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
+DEFAULT_OPEN_METEO_API_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 
 DEFAULT_CORS_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
 
@@ -43,6 +44,13 @@ class Settings:
     page_size: int = 500          # records requested per call
     max_pages: int = 20           # safety cap: at most page_size * max_pages rows
     cache_ttl_seconds: int = 900   # 15 minutes; 0 disables caching
+
+    # --- Open-Meteo fallback -----------------------------------------------
+    open_meteo_fallback_enabled: bool = True
+    open_meteo_api_url: str = DEFAULT_OPEN_METEO_API_URL
+    open_meteo_timeout_seconds: float = 5.0
+    open_meteo_cache_ttl_seconds: int = 900
+    open_meteo_cache_max_entries: int = 128
 
     # --- timeouts and retries ------------------------------------------------
     # data.gov.in is sometimes slow, so the read timeout is generous while a
@@ -109,6 +117,16 @@ def _non_negative_int_from_env(name: str, default: int) -> int:
     return value if value >= 0 else default
 
 
+def _bool_from_env(name: str, default: bool) -> bool:
+    """Read a boolean environment variable with a conservative fallback."""
+    raw = os.environ.get(name, "").strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
 def _csv_from_env(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
     """Read a comma-separated environment variable into a tuple."""
     raw = os.environ.get(name, "").strip()
@@ -126,6 +144,18 @@ def load_settings() -> Settings:
         api_key=api_key or None,  # empty string counts as "not configured"
         resource_id=resource_id or DEFAULT_RESOURCE_ID,
         cache_ttl_seconds=_int_from_env("CPCB_CACHE_TTL_SECONDS", 900),
+        open_meteo_fallback_enabled=_bool_from_env(
+            "OPEN_METEO_FALLBACK_ENABLED", True
+        ),
+        open_meteo_timeout_seconds=_float_from_env(
+            "OPEN_METEO_TIMEOUT_SECONDS", 5.0, minimum=0.0, allow_equal=False
+        ),
+        open_meteo_cache_ttl_seconds=_int_from_env(
+            "OPEN_METEO_CACHE_TTL_SECONDS", 900
+        ),
+        open_meteo_cache_max_entries=_non_negative_int_from_env(
+            "OPEN_METEO_CACHE_MAX_ENTRIES", 128
+        ),
         # Timeouts are in seconds and must be greater than 0.
         timeout_seconds=_float_from_env(
             "CPCB_TIMEOUT_SECONDS", 30.0, minimum=0.0, allow_equal=False

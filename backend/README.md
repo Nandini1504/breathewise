@@ -17,11 +17,19 @@ Interactive docs are generated automatically at <http://127.0.0.1:8000/docs>.
 
 ## Ground rules this code follows
 
-- **No AQI is calculated.** An official CPCB AQI needs 24-hour averages (8-hour for CO and O₃) and a minimum number of pollutants. One snapshot cannot provide that, so `aqi.available` is always `false` for now.
-- **Only CPCB station data is returned.** `source.kind` is always `"station_measurement"`. Open-Meteo or other model estimates are not mixed in, so nothing can be mislabelled as a CPCB measurement. When a fallback is added later it must be a separate, clearly labelled `model_estimate`.
+- **CPCB remains primary.** Fresh usable CPCB station data is returned as `source.kind: "station_measurement"`. Open-Meteo is used only when CPCB is unavailable or has no usable current station reading.
+- **Model estimates are explicit.** Open-Meteo fallback responses use `status: "model_estimate"` and `source.kind: "model_estimate"`. Their `estimate.valid_at` is not presented as a station observation.
+- **CPCB NAQI and Open-Meteo US AQI stay separate.** CPCB responses never calculate NAQI. Open-Meteo responses pass through only the provider's US AQI and label it as US AQI, never CPCB NAQI.
 - **Missing means `null`, never `0`.** `NA`, blanks, text and negative numbers become `null`, with a `note` explaining why.
 - **Coverage is never overstated.** Every response includes a `coverage` block (records fetched, whether the download may be incomplete, stations with coordinates). Complete Pan-India coverage has **not** been verified.
 - **The API key is never hardcoded, logged or returned.** See [Security](#security).
+
+### Open-Meteo fallback terms and attribution
+
+- The free Open-Meteo API is documented for **non-commercial use only**. The official terms list limits of 10,000 calls/day, 5,000 calls/hour and 600 calls/minute.
+- This repository does **not** claim permission for commercial use. Commercial use requires an Open-Meteo paid API subscription.
+- Open-Meteo API data is offered under CC BY 4.0. The API response includes attribution text for Open-Meteo and the CAMS data provider; the application must preserve that attribution.
+- Official references: [Open-Meteo Terms](https://open-meteo.com/en/terms), [Open-Meteo Licence](https://open-meteo.com/en/licence), and [Air Quality API documentation](https://open-meteo.com/en/docs/air-quality-api).
 
 ## Project layout
 
@@ -184,7 +192,7 @@ data.gov.in is sometimes slow, so the client is defensive, but it never trades d
 
 **All or nothing.** If any page still fails after its retries, `/air/current` returns an error (502 or 504). It does **not** return the pages that did arrive, because the feed is not sorted by location and the missing page might hold the nearest station. A partial result could therefore show a farther station as if it were the nearest. Failed downloads are never cached either, so the next request tries again.
 
-**Cache.** Only complete downloads (`possibly_truncated: false`) are reused for 15 minutes. A truncated download, such as one that hit the page cap, is returned with its warnings but not cached, so the next request downloads again. There is no stale-if-error: once the cache expires, a failed refresh is an error, not an old answer.
+**Cache.** Only complete downloads (`possibly_truncated: false`) are reused for 15 minutes. A truncated download, such as one that hit the page cap, is returned with its warnings but not cached, so the next request downloads again. There is no stale-if-error: once the cache expires, a failed refresh is an error unless the Open-Meteo fallback is enabled.
 
 **Coverage.** If the download stops at the page cap or has fewer rows than the dataset's reported total, the response says so (`coverage.possibly_truncated: true` plus a warning). The coverage note always says complete Pan-India coverage has not been verified.
 
@@ -199,6 +207,10 @@ data.gov.in is sometimes slow, so the client is defensive, but it never trades d
 | `CPCB_TOTAL_BUDGET_SECONDS` | `60` | Time limit for the whole download |
 | `CPCB_RETRY_BACKOFF_SECONDS` | `0.5` | First pause before a retry (doubles each time) |
 | `CPCB_CACHE_TTL_SECONDS` | `900` | Cache lifetime (0 disables caching) |
+| `OPEN_METEO_FALLBACK_ENABLED` | `true` | Enable Open-Meteo only when usable CPCB data is unavailable |
+| `OPEN_METEO_TIMEOUT_SECONDS` | `5` | Open-Meteo fallback timeout per request |
+| `OPEN_METEO_CACHE_TTL_SECONDS` | `900` | Successful model-response cache lifetime (0 disables caching) |
+| `OPEN_METEO_CACHE_MAX_ENTRIES` | `128` | Maximum rounded-location entries in the independent model cache |
 
 The 30 s / 10 s / 60 s defaults are reasonable guesses, not measurements of the live API's latency. If a full download normally takes longer than the 60-second budget, every request will fail with a 504 until you raise `CPCB_TOTAL_BUDGET_SECONDS`.
 
@@ -276,6 +288,6 @@ curl -g -s "https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba6
 ## Not built yet (deliberately)
 
 - Official CPCB AQI. Needs stored hourly history for 24-hour/8-hour averages (planned: scheduled fetch, then a database).
-- Weather, hourly forecast and any fallback to model estimates (the frontend still uses Open-Meteo directly).
+- Weather and hourly forecast data (the frontend still uses Open-Meteo directly for those features).
 - Nearby-grounds search, accounts, deployment, AWS resources.
 - Frontend changes. The frontend does not call this backend yet.

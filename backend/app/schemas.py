@@ -1,10 +1,9 @@
 """Response shapes of the API (these also drive the /docs page).
 
 Design rules baked into these models:
-  * `source.kind` can only be "station_measurement". This backend never mixes
-    in Open-Meteo model estimates, and never labels anything as CPCB unless it
-    came from the CPCB feed.
-  * `aqi` is always "not available" for now. An official CPCB AQI needs
+  * `source.kind` distinguishes CPCB station measurements from Open-Meteo
+    model estimates. Neither source is ever mislabeled as the other.
+  * CPCB responses never calculate an AQI. An official CPCB AQI needs
     24-hour (8-hour for CO and O3) averages, and one snapshot cannot give that.
   * Missing values are `null`, never 0.
 """
@@ -40,10 +39,9 @@ class QueryInfo(BaseModel):
 
 class SourceInfo(BaseModel):
     provider: str
-    # Only measured station data is ever returned by this backend.
-    kind: Literal["station_measurement"]
-    resource_id: str
-    retrieved_at: datetime  # when *we* fetched it from data.gov.in
+    kind: Literal["station_measurement", "model_estimate"]
+    resource_id: str | None = None
+    retrieved_at: datetime
     note: str
 
 
@@ -58,7 +56,8 @@ class StationInfo(BaseModel):
 
 class PollutantReading(BaseModel):
     label: str
-    available: bool  # True only when a usable numeric average exists
+    available: bool
+    value: float | None = None  # instantaneous model concentration
     average: float | None = None
     minimum: float | None = None
     maximum: float | None = None
@@ -77,6 +76,30 @@ class AqiInfo(BaseModel):
     reason: str
 
 
+class EstimateInfo(BaseModel):
+    provider: str
+    valid_at: datetime
+    grid_latitude: float | None = None
+    grid_longitude: float | None = None
+    attribution: str
+
+
+class FallbackInfo(BaseModel):
+    used: bool
+    reason: Literal[
+        "no_nearby_station",
+        "no_recent_data",
+        "no_data",
+        "timeout_or_upstream_failure",
+    ]
+    cpcb_status: Literal[
+        "no_station_coordinates",
+        "no_station_in_range",
+        "no_recent_data",
+        "no_data",
+    ] | None = None
+
+
 class CoverageInfo(BaseModel):
     records_fetched: int
     pages_fetched: int
@@ -90,6 +113,7 @@ class CoverageInfo(BaseModel):
 
 AirStatus = Literal[
     "ok",
+    "model_estimate",
     "no_data",
     "no_station_coordinates",
     "no_station_in_range",
@@ -102,6 +126,8 @@ class AirCurrentResponse(BaseModel):
     message: str
     query: QueryInfo
     source: SourceInfo
+    estimate: EstimateInfo | None = None
+    fallback: FallbackInfo | None = None
     station: StationInfo | None = None
     observed_at: datetime | None = None
     age_minutes: int | None = None
