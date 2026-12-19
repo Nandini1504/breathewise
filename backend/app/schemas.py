@@ -31,6 +31,57 @@ class ErrorResponse(BaseModel):
     error: ErrorDetail
 
 
+class GroundTags(BaseModel):
+    name: str | None = None
+    sport: str | None = None
+    leisure: str | None = None
+    surface: str | None = None
+    lit: str | None = None
+    access: str | None = None
+    fee: str | None = None
+    opening_hours: str | None = None
+    operator: str | None = None
+
+
+class GroundQuery(BaseModel):
+    latitude: float
+    longitude: float
+    radius_km: float
+    sport: str | None = None
+
+
+class GroundSource(BaseModel):
+    kind: Literal["live_osm", "curated"]
+    provider: str
+    retrieved_at: datetime | None = None
+    attribution: str | None = None
+    note: str
+    dataset_name: str | None = None
+    dataset_version: str | None = None
+
+
+class GroundResult(BaseModel):
+    ground_id: str
+    id: str | None = None
+    osm_type: Literal["node", "way", "relation"] | None = None
+    osm_id: int | None = None
+    name: str | None
+    latitude: float
+    longitude: float
+    distance_km: float
+    facility_type: str | None
+    sports: list[str]
+    original_sports: list[str]
+    tags: GroundTags
+
+
+class GroundDiscoveryResponse(BaseModel):
+    query: GroundQuery
+    source: GroundSource
+    grounds: list[GroundResult]
+    count: int
+
+
 class QueryInfo(BaseModel):
     latitude: float
     longitude: float

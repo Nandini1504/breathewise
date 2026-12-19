@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from . import __version__
 from .dependencies import get_settings
 from .errors import BackendError
-from .routers import air, health
+from .routers import air, grounds, health
 
 
 def create_app() -> FastAPI:
@@ -44,6 +44,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(air.router)
+    app.include_router(grounds.router)
     return app
 
 

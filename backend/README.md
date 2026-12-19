@@ -10,8 +10,21 @@ A small [FastAPI](https://fastapi.tiangolo.com/) service that will feed the Brea
 |---|---|
 | `GET /health` | Is the server up? Also says whether an API key is configured (true/false only). |
 | `GET /air/current?latitude=..&longitude=..` | Pollutant readings from the **nearest CPCB station with usable data**. |
+| `GET /grounds/nearby?latitude=..&longitude=..` | Nearby OSM sports facilities and their available tags. |
 
 Optional query parameter for `/air/current`: `max_distance_km` (default `25`, maximum `100`).
+
+Optional query parameters for `/grounds/nearby`: `radius_km` (default `8`,
+maximum `25`) and `sport`. `soccer` is normalized to `football`; semicolon-
+separated sport values are split. Original OSM tag values remain separate and
+unchanged. A facility type never causes a sport to be inferred.
+
+`/grounds/nearby` uses live Overpass data first. On recognized transient
+Overpass failures (timeout, rate limit, unavailable or upstream error), it
+uses the configured curated JSON dataset when one is available. A successful
+empty Overpass response is authoritative and does **not** trigger fallback.
+The response `source.kind` identifies whether records came from live OSM or
+the curated dataset.
 
 Interactive docs are generated automatically at <http://127.0.0.1:8000/docs>.
 
@@ -43,11 +56,14 @@ backend/
 │   ├── schemas.py               # shape of every JSON response
 │   ├── routers/
 │   │   ├── health.py            # GET /health
-│   │   └── air.py               # GET /air/current
+│   │   ├── air.py               # GET /air/current
+│   │   └── grounds.py           # GET /grounds/nearby
 │   └── services/
 │       ├── cpcb_client.py       # talks to data.gov.in (paging, retries, timeouts, cache)
 │       ├── cpcb_parser.py       # raw rows -> stations/pollutants, handles NA
 │       ├── air_service.py       # nearest station, staleness, honest status
+│       ├── overpass_client.py   # Overpass HTTP, query and bounded cache
+│       ├── ground_service.py    # OSM parsing, normalization and distance
 │       └── geo.py               # distance calculation
 ├── tests/                       # pytest suite; mocked upstream, synthetic data
 ├── requirements.txt             # runtime dependencies
@@ -107,6 +123,12 @@ curl "http://127.0.0.1:8000/air/current?latitude=23.2599&longitude=77.4126"
 
 # 4. A wider search radius
 curl "http://127.0.0.1:8000/air/current?latitude=26.4499&longitude=80.3319&max_distance_km=50"
+
+# 5. Nearby sports grounds
+curl "http://127.0.0.1:8000/grounds/nearby?latitude=26.4499&longitude=80.3319&radius_km=8"
+
+# 6. Nearby football grounds (soccer is normalized to football)
+curl "http://127.0.0.1:8000/grounds/nearby?latitude=26.4499&longitude=80.3319&sport=football"
 ```
 
 Without a key, `/health` still works and `/air/current` returns HTTP 503 with `api_key_not_configured`.
@@ -211,6 +233,15 @@ data.gov.in is sometimes slow, so the client is defensive, but it never trades d
 | `OPEN_METEO_TIMEOUT_SECONDS` | `5` | Open-Meteo fallback timeout per request |
 | `OPEN_METEO_CACHE_TTL_SECONDS` | `900` | Successful model-response cache lifetime (0 disables caching) |
 | `OPEN_METEO_CACHE_MAX_ENTRIES` | `128` | Maximum rounded-location entries in the independent model cache |
+| `OVERPASS_API_URL` | `https://overpass-api.de/api/interpreter` | Public Overpass endpoint |
+| `OVERPASS_HTTP_TIMEOUT_SECONDS` | `30` | HTTP timeout for an Overpass request |
+| `OVERPASS_QUERY_TIMEOUT_SECONDS` | `25` | Timeout requested from the Overpass server |
+| `OVERPASS_CACHE_TTL_SECONDS` | `300` | Successful raw-response cache lifetime |
+| `OVERPASS_CACHE_MAX_ENTRIES` | `128` | Maximum rounded-location/radius cache entries |
+| `GROUND_DEFAULT_RADIUS_KM` | `8` | Default nearby-ground search radius |
+| `GROUND_MAX_RADIUS_KM` | `25` | Maximum accepted nearby-ground radius |
+| `GROUND_MAX_RESULTS` | `100` | Maximum grounds returned per request |
+| `CURATED_GROUND_DATASET_PATH` | unset | Optional curated JSON fallback dataset path |
 
 The 30 s / 10 s / 60 s defaults are reasonable guesses, not measurements of the live API's latency. If a full download normally takes longer than the 60-second budget, every request will fail with a 504 until you raise `CPCB_TOTAL_BUDGET_SECONDS`.
 
@@ -289,5 +320,5 @@ curl -g -s "https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba6
 
 - Official CPCB AQI. Needs stored hourly history for 24-hour/8-hour averages (planned: scheduled fetch, then a database).
 - Weather and hourly forecast data (the frontend still uses Open-Meteo directly for those features).
-- Nearby-grounds search, accounts, deployment, AWS resources.
+- Accounts, deployment, AWS resources.
 - Frontend changes. The frontend does not call this backend yet.

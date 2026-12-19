@@ -12,10 +12,19 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.dependencies import get_cpcb_client, get_open_meteo_client, get_settings
+from app.dependencies import (
+    get_cpcb_client,
+    get_ground_source,
+    get_open_meteo_client,
+    get_settings,
+)
 from app.main import create_app
 from app.services.cpcb_client import CpcbClient
 from app.services.open_meteo_client import OpenMeteoClient
+from app.services.overpass_client import OverpassClient
+from app.services.overpass_ground_source import OverpassGroundSource
+from app.services.curated_ground_source import CuratedGroundSource
+from app.services.ground_source_selector import GroundSourceSelector
 from app.services.cpcb_parser import IST
 
 # A fake key. Tests check this exact text never appears in responses or logs.
@@ -181,6 +190,18 @@ def make_open_meteo_client(handler, **overrides) -> OpenMeteoClient:
     )
 
 
+def make_overpass_client(handler, **overrides) -> OverpassClient:
+    """Build an Overpass client backed by an in-memory transport."""
+    clock = overrides.pop("clock", None)
+    settings = Settings(**overrides)
+    extra = {"clock": clock} if clock is not None else {}
+    return OverpassClient(
+        settings,
+        transport=httpx.MockTransport(handler),
+        **extra,
+    )
+
+
 def call_air(
     client: CpcbClient,
     *,
@@ -201,3 +222,40 @@ def call_air(
         app.dependency_overrides[get_settings] = lambda: settings
     with TestClient(app) as test_client:
         return test_client.get("/air/current", params=params)
+
+
+def call_grounds(
+    client: OverpassClient,
+    *,
+    settings: Settings | None = None,
+    **params,
+):
+    """GET /grounds/nearby with the upstream client mocked."""
+    app = create_app()
+    curated_path = (
+        settings.curated_ground_dataset_path if settings is not None else None
+    )
+    source = GroundSourceSelector(
+        live_source=OverpassGroundSource(client),
+        curated_source=CuratedGroundSource(curated_path),
+    )
+    app.dependency_overrides[get_ground_source] = lambda: source
+    if settings is not None:
+        app.dependency_overrides[get_settings] = lambda: settings
+    with TestClient(app) as test_client:
+        return test_client.get("/grounds/nearby", params=params)
+
+
+def call_ground_source(
+    source,
+    *,
+    settings: Settings | None = None,
+    **params,
+):
+    """GET /grounds/nearby with a complete source selector mocked."""
+    app = create_app()
+    app.dependency_overrides[get_ground_source] = lambda: source
+    if settings is not None:
+        app.dependency_overrides[get_settings] = lambda: settings
+    with TestClient(app) as test_client:
+        return test_client.get("/grounds/nearby", params=params)

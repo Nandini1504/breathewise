@@ -406,6 +406,7 @@ _ENV_NAMES = (
     "OPEN_METEO_TIMEOUT_SECONDS",
     "OPEN_METEO_CACHE_TTL_SECONDS",
     "OPEN_METEO_CACHE_MAX_ENTRIES",
+    "CURATED_GROUND_DATASET_PATH",
 )
 
 
@@ -429,6 +430,7 @@ def test_default_settings(clean_env):
     assert settings.open_meteo_timeout_seconds == 5.0
     assert settings.open_meteo_cache_ttl_seconds == 900
     assert settings.open_meteo_cache_max_entries == 128
+    assert settings.curated_ground_dataset_path is None
 
 
 def test_settings_can_be_overridden(clean_env):
@@ -441,6 +443,10 @@ def test_settings_can_be_overridden(clean_env):
     clean_env.setenv("OPEN_METEO_TIMEOUT_SECONDS", "2.5")
     clean_env.setenv("OPEN_METEO_CACHE_TTL_SECONDS", "300")
     clean_env.setenv("OPEN_METEO_CACHE_MAX_ENTRIES", "32")
+    clean_env.setenv(
+        "CURATED_GROUND_DATASET_PATH",
+        "/tmp/curated-grounds.json",
+    )
     settings = load_settings()
 
     assert settings.timeout_seconds == 45.0
@@ -452,6 +458,7 @@ def test_settings_can_be_overridden(clean_env):
     assert settings.open_meteo_timeout_seconds == 2.5
     assert settings.open_meteo_cache_ttl_seconds == 300
     assert settings.open_meteo_cache_max_entries == 32
+    assert settings.curated_ground_dataset_path == "/tmp/curated-grounds.json"
 
 
 @pytest.mark.parametrize("bad", ["abc", "0", "-5", "nan", "inf"])

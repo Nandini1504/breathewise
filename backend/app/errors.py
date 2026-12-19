@@ -58,3 +58,39 @@ class UpstreamBadResponseError(BackendError):
     status_code = 502
     code = "upstream_bad_response"
     default_message = "data.gov.in returned a response in an unexpected format."
+
+
+class OverpassTimeoutError(BackendError):
+    status_code = 504
+    code = "overpass_timeout"
+    default_message = "Overpass did not respond in time. Please try again."
+
+
+class OverpassRateLimitError(BackendError):
+    status_code = 503
+    code = "overpass_rate_limited"
+    default_message = "Overpass is rate-limiting requests. Please try again later."
+
+
+class OverpassUnavailableError(BackendError):
+    status_code = 503
+    code = "overpass_unavailable"
+    default_message = "Overpass is temporarily unavailable. Please try again later."
+
+
+class OverpassUpstreamError(BackendError):
+    status_code = 502
+    code = "overpass_error"
+    default_message = "Overpass could not be reached or returned an error."
+
+
+class OverpassBadResponseError(BackendError):
+    status_code = 502
+    code = "overpass_bad_response"
+    default_message = "Overpass returned a response in an unexpected format."
+
+
+class CuratedGroundUnavailableError(BackendError):
+    status_code = 503
+    code = "curated_ground_unavailable"
+    default_message = "The curated ground dataset is unavailable."

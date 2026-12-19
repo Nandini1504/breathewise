@@ -27,6 +27,7 @@ load_dotenv(_ENV_FILE)
 # It can be overridden with the CPCB_RESOURCE_ID environment variable.
 DEFAULT_RESOURCE_ID = "3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 DEFAULT_OPEN_METEO_API_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+DEFAULT_OVERPASS_API_URL = "https://overpass-api.de/api/interpreter"
 
 DEFAULT_CORS_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
 
@@ -51,6 +52,17 @@ class Settings:
     open_meteo_timeout_seconds: float = 5.0
     open_meteo_cache_ttl_seconds: int = 900
     open_meteo_cache_max_entries: int = 128
+
+    # --- Overpass ground discovery ------------------------------------------
+    overpass_api_url: str = DEFAULT_OVERPASS_API_URL
+    overpass_http_timeout_seconds: float = 30.0
+    overpass_query_timeout_seconds: float = 25.0
+    overpass_cache_ttl_seconds: int = 300
+    overpass_cache_max_entries: int = 128
+    ground_default_radius_km: float = 8.0
+    ground_max_radius_km: float = 25.0
+    ground_max_results: int = 100
+    curated_ground_dataset_path: str | None = None
 
     # --- timeouts and retries ------------------------------------------------
     # data.gov.in is sometimes slow, so the read timeout is generous while a
@@ -117,6 +129,12 @@ def _non_negative_int_from_env(name: str, default: int) -> int:
     return value if value >= 0 else default
 
 
+def _positive_int_from_env(name: str, default: int) -> int:
+    """Read an integer environment variable that must be greater than 0."""
+    value = _int_from_env(name, default)
+    return value if value > 0 else default
+
+
 def _bool_from_env(name: str, default: bool) -> bool:
     """Read a boolean environment variable with a conservative fallback."""
     raw = os.environ.get(name, "").strip().lower()
@@ -156,6 +174,43 @@ def load_settings() -> Settings:
         open_meteo_cache_max_entries=_non_negative_int_from_env(
             "OPEN_METEO_CACHE_MAX_ENTRIES", 128
         ),
+        overpass_api_url=os.environ.get("OVERPASS_API_URL", "").strip()
+        or DEFAULT_OVERPASS_API_URL,
+        overpass_http_timeout_seconds=_float_from_env(
+            "OVERPASS_HTTP_TIMEOUT_SECONDS",
+            30.0,
+            minimum=0.0,
+            allow_equal=False,
+        ),
+        overpass_query_timeout_seconds=_float_from_env(
+            "OVERPASS_QUERY_TIMEOUT_SECONDS",
+            25.0,
+            minimum=0.0,
+            allow_equal=False,
+        ),
+        overpass_cache_ttl_seconds=_non_negative_int_from_env(
+            "OVERPASS_CACHE_TTL_SECONDS", 300
+        ),
+        overpass_cache_max_entries=_non_negative_int_from_env(
+            "OVERPASS_CACHE_MAX_ENTRIES", 128
+        ),
+        ground_default_radius_km=_float_from_env(
+            "GROUND_DEFAULT_RADIUS_KM",
+            8.0,
+            minimum=0.0,
+            allow_equal=False,
+        ),
+        ground_max_radius_km=_float_from_env(
+            "GROUND_MAX_RADIUS_KM",
+            25.0,
+            minimum=0.0,
+            allow_equal=False,
+        ),
+        ground_max_results=_positive_int_from_env("GROUND_MAX_RESULTS", 100),
+        curated_ground_dataset_path=os.environ.get(
+            "CURATED_GROUND_DATASET_PATH", ""
+        ).strip()
+        or None,
         # Timeouts are in seconds and must be greater than 0.
         timeout_seconds=_float_from_env(
             "CPCB_TIMEOUT_SECONDS", 30.0, minimum=0.0, allow_equal=False

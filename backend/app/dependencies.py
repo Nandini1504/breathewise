@@ -10,6 +10,10 @@ from functools import lru_cache
 from .config import Settings, load_settings
 from .services.cpcb_client import CpcbClient
 from .services.open_meteo_client import OpenMeteoClient
+from .services.overpass_client import OverpassClient
+from .services.overpass_ground_source import OverpassGroundSource
+from .services.curated_ground_source import CuratedGroundSource
+from .services.ground_source_selector import GroundSourceSelector
 
 
 @lru_cache
@@ -26,3 +30,19 @@ def get_cpcb_client() -> CpcbClient:
 @lru_cache
 def get_open_meteo_client() -> OpenMeteoClient:
     return OpenMeteoClient(get_settings())
+
+
+@lru_cache
+def get_overpass_client() -> OverpassClient:
+    return OverpassClient(get_settings())
+
+
+@lru_cache
+def get_ground_source() -> GroundSourceSelector:
+    settings = get_settings()
+    return GroundSourceSelector(
+        live_source=OverpassGroundSource(get_overpass_client()),
+        curated_source=CuratedGroundSource(
+            settings.curated_ground_dataset_path
+        ),
+    )
