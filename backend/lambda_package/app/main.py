@@ -16,7 +16,7 @@ from mangum import Mangum
 from . import __version__
 from .dependencies import get_settings
 from .errors import BackendError
-from .routers import air, grounds, health
+from .routers import air, ground_comparison, grounds, health
 
 
 def create_app() -> FastAPI:
@@ -48,6 +48,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(air.router)
     app.include_router(grounds.router)
+    app.include_router(ground_comparison.router)
 
     return app
 

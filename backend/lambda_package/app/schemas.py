@@ -190,3 +190,139 @@ class AirCurrentResponse(BaseModel):
     aqi: AqiInfo
     coverage: CoverageInfo
     warnings: list[str] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------
+# Ground comparison endpoint
+# --------------------------------------------------------------------------
+
+class GroundComparisonQuery(BaseModel):
+    latitude: float
+    longitude: float
+    radius_km: float
+    sport: str
+    max_station_distance_km: float
+    limit: int
+    weights_version: str
+
+
+class GroundComparisonSourceInfo(BaseModel):
+    provider: str
+    kind: Literal["station_measurement", "model_estimate"]
+    available: bool
+    retrieved_at: datetime | None = None
+    reason: str | None = None
+
+
+class GroundComparisonSources(BaseModel):
+    grounds: GroundSource
+    cpcb: GroundComparisonSourceInfo
+    open_meteo: GroundComparisonSourceInfo
+
+
+class GroundComparisonCoverage(BaseModel):
+    records_fetched: int
+    pages_fetched: int
+    possibly_truncated: bool
+    stations_in_feed: int
+    stations_with_coordinates: int
+    note: str
+
+
+class GroundSuitability(BaseModel):
+    status: Literal["sport_tagged", "potential_unverified", "field_verified"]
+    verified_sport_suitable: bool
+    reason: str
+
+
+class GroundCpcbObservation(BaseModel):
+    station: StationInfo
+    station_to_ground_distance_km: float
+    observed_at: datetime | None = None
+    age_minutes: int | None = None
+    is_stale: bool | None = None
+    pollutants: dict[str, PollutantReading] = Field(default_factory=dict)
+    aqi: AqiInfo
+
+
+class GroundOpenMeteoObservation(BaseModel):
+    available: bool
+    standard: Literal["US AQI"] = "US AQI"
+    value: int | None = None
+    category: str | None = None
+    valid_at: datetime | None = None
+    retrieved_at: datetime | None = None
+    grid_latitude: float | None = None
+    grid_longitude: float | None = None
+    attribution: str | None = None
+    reason: str
+
+
+class GroundComparisonMetric(BaseModel):
+    available: bool
+    value: float | None = None
+    reason: str
+    details: dict[str, object] = Field(default_factory=dict)
+
+
+class GroundComparisonOverall(BaseModel):
+    status: Literal["available", "insufficient"]
+    value: float | None = None
+    coverage: float
+    confidence: Literal["high", "medium", "low", "none"]
+    available_weight: float
+    missing_metrics: list[str] = Field(default_factory=list)
+    partial_metrics: list[str] = Field(default_factory=list)
+    invalid_coverage_metrics: list[str] = Field(default_factory=list)
+
+
+class GroundComparisonScores(BaseModel):
+    metrics: dict[str, GroundComparisonMetric | None]
+    overall: GroundComparisonOverall
+
+
+class GroundComparisonSafety(BaseModel):
+    status: Literal["informational", "caution", "warning", "blocked", "unknown"]
+    hazardous: bool
+    warnings: list[str] = Field(default_factory=list)
+    medical_safety_claim: Literal[False] = False
+
+
+class GroundComparisonRecommendation(BaseModel):
+    status: Literal[
+        "consider_with_caution",
+        "not_recommended",
+        "no_recommendation",
+    ]
+    reason: str
+
+
+class GroundComparisonGround(BaseModel):
+    ground_id: str
+    id: str | None = None
+    osm_type: Literal["node", "way", "relation"] | None = None
+    osm_id: int | None = None
+    name: str | None = None
+    latitude: float
+    longitude: float
+    distance_from_user_km: float
+    facility_type: str | None = None
+    sports: list[str]
+    original_sports: list[str]
+    tags: GroundTags
+    suitability: GroundSuitability
+    cpcb: GroundCpcbObservation | None = None
+    open_meteo: GroundOpenMeteoObservation
+    scores: GroundComparisonScores
+    safety: GroundComparisonSafety
+    recommendation: GroundComparisonRecommendation
+    warnings: list[str] = Field(default_factory=list)
+
+
+class GroundComparisonResponse(BaseModel):
+    query: GroundComparisonQuery
+    sources: GroundComparisonSources
+    coverage: GroundComparisonCoverage
+    grounds: list[GroundComparisonGround]
+    count: int
+    warnings: list[str] = Field(default_factory=list)
