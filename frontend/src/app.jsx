@@ -48,8 +48,13 @@ const pollutantInfo = [
   { key: 'ozone', label: 'O₃', unit: 'µg/m³', description: 'Ozone', icon: Sun }
 ];
 
-// Format local date/time as YYYY-MM-DDTHH:mm.
-// Open-Meteo timestamps are returned without timezone suffixes.
+const metricLabels = {
+  air_quality: 'Air quality',
+  data_confidence: 'Data confidence',
+  weather_suitability: 'Weather suitability',
+  accessibility: 'Accessibility'
+};
+
 function getLocalDateTimeKey(date = new Date()) {
   const pad = value => String(value).padStart(2, '0');
 
@@ -158,7 +163,6 @@ function formatDate(value) {
   });
 }
 
-// BEST TIME CALCULATION
 function getBestWindow(hourly) {
   if (!hourly?.time?.length || !hourly.us_aqi?.length) {
     return null;
@@ -174,11 +178,11 @@ function getBestWindow(hourly) {
       precipitation: hourly.precipitation_probability?.[index] ?? 0,
       wind: hourly.wind_speed_10m?.[index] ?? 0
     }))
-    .filter(item => {
-      return item.time >= now &&
-        item.aqi != null &&
-        Number.isFinite(Number(item.aqi));
-    });
+    .filter(item =>
+      item.time >= now &&
+      item.aqi != null &&
+      Number.isFinite(Number(item.aqi))
+    );
 
   if (!candidates.length) return null;
 
@@ -218,6 +222,11 @@ function App() {
   const [error, setError] = useState('');
 
   const [lastUpdated, setLastUpdated] = useState(null);
+
+  // GROUND COMPARISON STATE
+  const [comparison, setComparison] = useState(null);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const [comparisonError, setComparisonError] = useState('');
 
   // CITY SEARCH
   useEffect(() => {
@@ -311,11 +320,9 @@ function App() {
         });
 
         setLastUpdated(new Date());
-
       } catch (err) {
         if (err.name !== 'AbortError') {
           setError(err.message || 'Something went wrong.');
-
           setAir(null);
           setWeather(null);
         }
@@ -344,14 +351,48 @@ function App() {
     setSearchText(city.name);
     setSuggestions([]);
     setShowSuggestions(false);
+
+    setComparison(null);
+    setComparisonError('');
+  }
+
+  // LIVE GROUND COMPARISON
+  async function compareGrounds() {
+    setComparisonLoading(true);
+    setComparisonError('');
+    setComparison(null);
+
+    try {
+      const params = new URLSearchParams({
+        latitude: String(location.latitude),
+        longitude: String(location.longitude),
+        sport: 'cricket',
+        limit: '5'
+      });
+
+      const response = await fetch(
+        `${BACKEND_URL}/grounds/compare?${params}`
+      );
+
+      if (!response.ok) {
+        throw new Error(`Comparison failed (${response.status}).`);
+      }
+
+      const data = await response.json();
+
+      setComparison(data);
+    } catch (err) {
+      setComparisonError(
+        err.message || 'Unable to compare nearby grounds.'
+      );
+    } finally {
+      setComparisonLoading(false);
+    }
   }
 
   const currentAqi = air?.current?.us_aqi;
-
   const category = getAqiCategory(currentAqi);
-
   const currentWeather = weather?.current;
-
   const hourly = air?.hourly;
 
   // BEST TIME CALCULATION
@@ -401,7 +442,6 @@ function App() {
 
       {/* SIDEBAR */}
       <aside className="sidebar">
-
         <div className="brand">
           <div className="brand-icon">
             <Wind size={23} />
@@ -416,7 +456,6 @@ function App() {
         <p className="menu-label">WORKSPACE</p>
 
         <nav className="navigation">
-
           <a className="nav-item active" href="#dashboard">
             <LayoutDashboard size={18} />
             Dashboard
@@ -436,11 +475,9 @@ function App() {
             <GitCompareArrows size={18} />
             Compare Grounds
           </a>
-
         </nav>
 
         <div className="sidebar-bottom">
-
           <a className="nav-item" href="#data-source">
             <Settings size={18} />
             Data & Sources
@@ -453,7 +490,6 @@ function App() {
               Make informed decisions before stepping outdoors.
             </span>
           </div>
-
         </div>
       </aside>
 
@@ -462,16 +498,13 @@ function App() {
 
         {/* TOP BAR */}
         <header className="topbar">
-
           <div>
             <p className="breadcrumb">Workspace / Overview</p>
             <h2>Air Quality Dashboard</h2>
           </div>
 
           <div className="top-actions">
-
             <div className="location-search">
-
               <div className="search-box">
                 <Search size={17} />
 
@@ -495,7 +528,6 @@ function App() {
 
               {showSuggestions && suggestions.length > 0 && (
                 <div className="suggestions">
-
                   {suggestions.map(city => (
                     <button
                       className="suggestion"
@@ -506,7 +538,6 @@ function App() {
 
                       <span>
                         <strong>{city.name}</strong>
-
                         <small>
                           {[city.admin1, city.country]
                             .filter(Boolean)
@@ -515,7 +546,6 @@ function App() {
                       </span>
                     </button>
                   ))}
-
                 </div>
               )}
 
@@ -525,12 +555,10 @@ function App() {
                 suggestions.length === 0 &&
                 searchText.toLowerCase() !==
                   location.name.toLowerCase() && (
-
                   <div className="suggestions empty-suggestions">
                     No matching cities found.
                   </div>
                 )}
-
             </div>
 
             <button
@@ -540,7 +568,6 @@ function App() {
             >
               <RefreshCw size={17} />
             </button>
-
           </div>
         </header>
 
@@ -548,7 +575,6 @@ function App() {
 
           {/* WELCOME */}
           <div className="welcome">
-
             <div>
               <p className="eyebrow">
                 YOUR ENVIRONMENT, AT A GLANCE
@@ -570,12 +596,10 @@ function App() {
                 <span>Local date</span>
               </div>
             </div>
-
           </div>
 
           {/* SELECTED LOCATION */}
           <div className="selected-location">
-
             <div className="selected-location-icon">
               <MapPin size={18} />
             </div>
@@ -599,13 +623,11 @@ function App() {
               <span className="status-dot"></span>
               Forecast location
             </div>
-
           </div>
 
           {/* ERROR STATE */}
           {error && (
             <div className="error-banner">
-
               <AlertCircle size={19} />
 
               <div>
@@ -620,15 +642,12 @@ function App() {
               >
                 Try again
               </button>
-
             </div>
           )}
 
           {/* AQI OVERVIEW */}
           <section className="section-block">
-
             <div className="section-heading">
-
               <div>
                 <p className="eyebrow">
                   AIR QUALITY MONITORING
@@ -645,15 +664,11 @@ function App() {
                 <span className="status-dot"></span>
                 {loading ? 'Updating data' : 'Model data'}
               </span>
-
             </div>
 
             <div className="overview-grid">
-
               <div className="aqi-card">
-
                 <div className="aqi-card-top">
-
                   <div>
                     <span className="card-overline">
                       US AIR QUALITY INDEX
@@ -674,11 +689,9 @@ function App() {
                   <div className="aqi-visual">
                     <Wind size={52} strokeWidth={1.2} />
                   </div>
-
                 </div>
 
                 <div className="aqi-scale">
-
                   <div className="scale-track">
                     <span className="scale-good"></span>
                     <span className="scale-moderate"></span>
@@ -693,7 +706,6 @@ function App() {
                     <span>Moderate</span>
                     <span>Unhealthy</span>
                   </div>
-
                 </div>
 
                 <p className="aqi-advice">
@@ -701,13 +713,10 @@ function App() {
                     ? 'Fetching air quality information...'
                     : category.advice}
                 </p>
-
               </div>
 
               <div className="weather-card">
-
                 <div className="weather-card-heading">
-
                   <div>
                     <span className="card-overline">
                       CURRENT CONDITIONS
@@ -717,14 +726,12 @@ function App() {
                   </div>
 
                   <WeatherIcon size={32} />
-
                 </div>
 
                 <div className="temperature">
                   {loading
                     ? '--'
                     : currentWeather?.temperature_2m ?? '--'}
-
                   <sup>°C</sup>
                 </div>
 
@@ -735,11 +742,9 @@ function App() {
                 </p>
 
                 <div className="weather-details">
-
                   <div>
                     <Droplets size={17} />
                     <span>Humidity</span>
-
                     <strong>
                       {loading
                         ? '--'
@@ -750,7 +755,6 @@ function App() {
                   <div>
                     <Wind size={17} />
                     <span>Wind</span>
-
                     <strong>
                       {loading
                         ? '--'
@@ -761,7 +765,6 @@ function App() {
                   <div>
                     <Thermometer size={17} />
                     <span>Feels like</span>
-
                     <strong>
                       {loading
                         ? '--'
@@ -772,49 +775,36 @@ function App() {
                   <div>
                     <Sun size={17} />
                     <span>UV index</span>
-
                     <strong>
                       {loading
                         ? '--'
                         : currentWeather?.uv_index ?? '--'}
                     </strong>
                   </div>
-
                 </div>
-
               </div>
-
             </div>
           </section>
 
           {/* POLLUTANTS */}
           <section className="section-block">
-
             <div className="section-heading">
-
               <div>
-                <p className="eyebrow">
-                  POLLUTANT BREAKDOWN
-                </p>
-
+                <p className="eyebrow">POLLUTANT BREAKDOWN</p>
                 <h3>What's in the air?</h3>
-
                 <p>
                   Current concentrations of key atmospheric pollutants.
                 </p>
               </div>
-
             </div>
 
             <div className="pollutant-grid">
-
               {pollutantInfo.map(item => {
                 const Icon = item.icon;
                 const value = air?.current?.[item.key];
 
                 return (
                   <div className="pollutant-card" key={item.key}>
-
                     <div className="pollutant-card-top">
                       <div className="pollutant-icon">
                         <Icon size={19} />
@@ -836,32 +826,25 @@ function App() {
                     </span>
 
                     <p>{item.description}</p>
-
                   </div>
                 );
               })}
-
             </div>
           </section>
 
           {/* FORECAST AND BEST TIME */}
           <section className="content-grid">
-
             <div className="panel forecast-panel">
-
               <div className="panel-heading">
-
                 <div>
                   <p className="eyebrow">NEXT FEW HOURS</p>
                   <h3>Hourly AQI forecast</h3>
-
                   <p>
                     Forecasted US AQI for {location.name}.
                   </p>
                 </div>
 
                 <span className="mini-tag">Today</span>
-
               </div>
 
               {loading ? (
@@ -870,13 +853,10 @@ function App() {
                   Loading forecast...
                 </div>
               ) : chartData.length ? (
-
                 <>
                   <div className="chart">
-
-                    {chartData.map((item) => (
+                    {chartData.map(item => (
                       <div className="chart-column" key={item.time}>
-
                         <span className="chart-value">
                           {item.value ?? '--'}
                         </span>
@@ -898,10 +878,8 @@ function App() {
                         <span className="chart-time">
                           {formatHour(item.time)}
                         </span>
-
                       </div>
                     ))}
-
                   </div>
 
                   <p className="chart-note">
@@ -909,20 +887,17 @@ function App() {
                     Forecast values are estimates.
                   </p>
                 </>
-
               ) : (
                 <div className="loading-state">
                   Hourly forecast is unavailable.
                 </div>
               )}
-
             </div>
 
             <div
               className="panel recommendation-panel"
               id="best-time"
             >
-
               <div className="recommendation-heading">
                 <div className="recommendation-icon">
                   <Clock3 size={20} />
@@ -939,16 +914,12 @@ function App() {
               </p>
 
               {loading ? (
-
                 <div className="recommended-time">
                   <span>Finding a suitable window...</span>
                   <LoaderCircle className="spin" />
                 </div>
-
               ) : bestWindow ? (
-
                 <div className="recommended-time">
-
                   <span>Best-scoring future AQI candidate</span>
 
                   <h2>{formatHour(bestWindow.time)}</h2>
@@ -959,55 +930,41 @@ function App() {
                   </div>
 
                   <small>{bestWindow.category.label}</small>
-
                 </div>
-
               ) : (
-
                 <div className="recommended-time">
                   <span>
                     Forecast data is not available to calculate a time.
                   </span>
                 </div>
-
               )}
 
               <p className="recommendation-disclaimer">
                 This is a forecast-based suggestion, not a medical
                 or safety guarantee. Check local advisories before exercising.
               </p>
-
             </div>
           </section>
 
           {/* ENVIRONMENTAL SNAPSHOT */}
           <section className="section-block insight-section">
-
             <div className="section-heading">
-
               <div>
-                <p className="eyebrow">
-                  ENVIRONMENTAL SNAPSHOT
-                </p>
-
+                <p className="eyebrow">ENVIRONMENTAL SNAPSHOT</p>
                 <h3>What should you know?</h3>
-
                 <p>
                   A quick guide to interpreting today's conditions.
                 </p>
               </div>
-
             </div>
 
             <div className="insight-grid">
-
               <div className="insight-card">
                 <div className="insight-icon">
                   <Activity size={20} />
                 </div>
 
                 <h4>Air quality</h4>
-
                 <p>
                   {loading ? 'Loading...' : category.advice}
                 </p>
@@ -1019,7 +976,6 @@ function App() {
                 </div>
 
                 <h4>Humidity</h4>
-
                 <p>
                   {loading
                     ? 'Loading...'
@@ -1035,7 +991,6 @@ function App() {
                 </div>
 
                 <h4>UV exposure</h4>
-
                 <p>
                   {loading
                     ? 'Loading...'
@@ -1044,7 +999,6 @@ function App() {
                       : 'Check the UV index before spending extended time in direct sunlight.'}
                 </p>
               </div>
-
             </div>
           </section>
 
@@ -1053,13 +1007,11 @@ function App() {
             className="section-block future-section"
             id="grounds"
           >
-
             <GroundMap
               latitude={location.latitude}
               longitude={location.longitude}
               cityName={location.name}
             />
-
           </section>
 
           {/* COMPARE GROUNDS */}
@@ -1067,52 +1019,418 @@ function App() {
             className="section-block future-section"
             id="compare"
           >
-
             <div className="section-heading">
-
               <div>
-                <p className="eyebrow">
-                  MAKE A BETTER CHOICE
-                </p>
-
+                <p className="eyebrow">MAKE A BETTER CHOICE</p>
                 <h3>Compare grounds</h3>
-
                 <p>
-                  Compare air quality and weather across different
-                  outdoor locations.
+                  Compare nearby sports grounds using air quality,
+                  data confidence and accessibility scores.
                 </p>
               </div>
-
             </div>
 
-            <div className="feature-placeholder">
+            <button
+              onClick={compareGrounds}
+              disabled={comparisonLoading}
+              style={{
+                padding: '13px 22px',
+                border: 'none',
+                borderRadius: '10px',
+                background: '#315f4b',
+                color: 'white',
+                fontWeight: 600,
+                cursor: comparisonLoading ? 'wait' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '9px',
+                marginBottom: '20px'
+              }}
+            >
+              {comparisonLoading
+                ? <LoaderCircle className="spin" size={17} />
+                : <GitCompareArrows size={17} />}
 
-              <div className="placeholder-icon">
-                <GitCompareArrows size={25} />
+              {comparisonLoading
+                ? 'Comparing grounds...'
+                : 'Compare nearby grounds'}
+            </button>
+
+            {comparisonError && (
+              <div className="error-banner">
+                <AlertCircle size={19} />
+                <div>
+                  <strong>Comparison unavailable</strong>
+                  <p>{comparisonError}</p>
+                </div>
               </div>
+            )}
 
-              <div>
-                <h4>Location comparison is coming next</h4>
+            {comparison && (
+              <>
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))',
+                  gap: '12px',
+                  marginBottom: '20px'
+                }}>
+                  <div className="pollutant-card">
+                    <span className="card-overline">GROUNDS FOUND</span>
+                    <h3>{comparison.count}</h3>
+                  </div>
 
-                <p>
-                  We'll add side-by-side AQI, pollutant and weather
-                  comparisons after ground discovery is connected.
+                  <div className="pollutant-card">
+                    <span className="card-overline">SPORT</span>
+                    <h3 style={{ textTransform: 'capitalize' }}>
+                      {comparison.query.sport}
+                    </h3>
+                  </div>
+
+                  <div className="pollutant-card">
+                    <span className="card-overline">SEARCH RADIUS</span>
+                    <h3>{comparison.query.radius_km} km</h3>
+                  </div>
+                </div>
+
+                {comparison.grounds.length === 0 && (
+                  <div className="loading-state">
+                    No grounds were found in this search area.
+                  </div>
+                )}
+
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))',
+                  gap: '16px'
+                }}>
+                  {comparison.grounds.map((ground, index) => {
+                    const overall = ground.scores?.overall;
+                    const metrics = ground.scores?.metrics || {};
+
+                    const recommendationColor =
+                      ground.recommendation.status === 'consider_with_caution'
+                        ? '#a17b37'
+                        : ground.recommendation.status === 'not_recommended'
+                          ? '#b85e4d'
+                          : '#8b8175';
+
+                    return (
+                      <div
+                        key={ground.ground_id}
+                        className="pollutant-card"
+                        style={{
+                          padding: '20px',
+                          border: '1px solid #e8e5df',
+                          borderRadius: '14px',
+                          background: '#fff',
+                          minWidth: 0
+                        }}
+                      >
+                        <div style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          alignItems: 'flex-start'
+                        }}>
+                          <div>
+                            <span className="card-overline">
+                              GROUND {index + 1}
+                            </span>
+
+                            <h3 style={{
+                              fontSize: '19px',
+                              margin: '7px 0'
+                            }}>
+                              {ground.name ||
+                                `${ground.facility_type || 'Sports ground'} ${index + 1}`}
+                            </h3>
+
+                            <span style={{
+                              fontSize: '13px',
+                              color: '#777'
+                            }}>
+                              {Number(ground.distance_from_user_km).toFixed(1)} km away
+                            </span>
+                          </div>
+
+                          <MapPin size={21} />
+                        </div>
+
+                        {/* OVERALL SCORE */}
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '12px',
+                          margin: '20px 0'
+                        }}>
+                          <div>
+                            <div style={{
+                              fontSize: '34px',
+                              fontWeight: 700,
+                              color: '#315f4b'
+                            }}>
+                              {overall?.value != null
+                                ? Number(overall.value).toFixed(1)
+                                : '--'}
+                            </div>
+
+                            <span style={{
+                              fontSize: '12px',
+                              color: '#777'
+                            }}>
+                              Overall score / 100
+                            </span>
+                          </div>
+
+                          <div style={{ flex: 1 }}>
+                            <div style={{
+                              height: '9px',
+                              background: '#eee',
+                              borderRadius: '10px',
+                              overflow: 'hidden'
+                            }}>
+                              <div style={{
+                                height: '100%',
+                                width: `${Math.max(0, Math.min(100, overall?.value || 0))}%`,
+                                background: '#6b9678',
+                                borderRadius: '10px'
+                              }} />
+                            </div>
+
+                            <small style={{ color: '#777' }}>
+                              {overall?.confidence || 'unknown'} confidence
+                            </small>
+                          </div>
+                        </div>
+
+                        {/* SCORE BREAKDOWN */}
+                        <div style={{
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          marginBottom: '12px',
+                          color: '#555'
+                        }}>
+                          SCORE BREAKDOWN
+                        </div>
+
+                        {Object.entries(metricLabels).map(([key, label]) => {
+                          const metric = metrics[key];
+
+                          return (
+                            <div key={key} style={{ marginBottom: '13px' }}>
+                              <div style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                gap: '8px',
+                                fontSize: '13px',
+                                marginBottom: '5px'
+                              }}>
+                                <span>{label}</span>
+
+                                <strong>
+                                  {metric?.available && metric.value != null
+                                    ? `${metric.value}/100`
+                                    : 'Unavailable'}
+                                </strong>
+                              </div>
+
+                              <div style={{
+                                height: '6px',
+                                background: '#eee',
+                                borderRadius: '10px',
+                                overflow: 'hidden'
+                              }}>
+                                <div style={{
+                                  height: '100%',
+                                  width: metric?.available
+                                    ? `${Math.max(0, Math.min(100, metric.value))}%`
+                                    : '0%',
+                                  background: '#779b80',
+                                  borderRadius: '10px'
+                                }} />
+                              </div>
+
+                              {metric?.reason && (
+                                <small style={{
+                                  color: '#888',
+                                  fontSize: '11px'
+                                }}>
+                                  {metric.reason}
+                                </small>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        {/* AIR QUALITY */}
+                        <div style={{
+                          padding: '11px',
+                          background: '#f7f5ef',
+                          borderRadius: '9px',
+                          marginTop: '15px'
+                        }}>
+                          <strong style={{ fontSize: '12px' }}>
+                            AIR QUALITY
+                          </strong>
+
+                          <p style={{
+                            fontSize: '13px',
+                            margin: '5px 0'
+                          }}>
+                            {ground.open_meteo?.available
+                              ? `US AQI: ${ground.open_meteo.value} · ${ground.open_meteo.category}`
+                              : 'Air quality unavailable'}
+                          </p>
+                        </div>
+
+                        {/* RECOMMENDATION */}
+                        <div style={{
+                          marginTop: '12px',
+                          padding: '10px',
+                          borderRadius: '8px',
+                          background: '#faf5e9',
+                          color: recommendationColor,
+                          fontSize: '12px',
+                          fontWeight: 700
+                        }}>
+                          {ground.recommendation.status
+                            .replaceAll('_', ' ')
+                            .toUpperCase()}
+                        </div>
+
+                        <p style={{
+                          fontSize: '12px',
+                          lineHeight: 1.5,
+                          color: '#666',
+                          marginTop: '10px'
+                        }}>
+                          {ground.recommendation.reason}
+                        </p>
+
+                        <p style={{
+                          fontSize: '12px',
+                          color: '#777',
+                          marginTop: '8px'
+                        }}>
+                          Sport suitability:{' '}
+                          {ground.suitability.status.replaceAll('_', ' ')}
+                        </p>
+
+                        {/* SAFETY WARNINGS */}
+                        {ground.safety?.warnings?.map((warning, i) => (
+                          <p key={i} style={{
+                            fontSize: '12px',
+                            color: '#b85e4d',
+                            lineHeight: 1.5
+                          }}>
+                            <AlertCircle
+                              size={13}
+                              style={{
+                                display: 'inline',
+                                marginRight: '5px',
+                                verticalAlign: 'middle'
+                              }}
+                            />
+                            {warning}
+                          </p>
+                        ))}
+
+                        {ground.warnings?.map((warning, i) => (
+                          <p key={`ground-warning-${i}`} style={{
+                            fontSize: '12px',
+                            color: '#a16c37',
+                            lineHeight: 1.5
+                          }}>
+                            {warning}
+                          </p>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* DATA COVERAGE */}
+                <div style={{
+                  marginTop: '20px',
+                  padding: '16px',
+                  borderRadius: '12px',
+                  background: '#f7f5ef'
+                }}>
+                  <h4 style={{ marginBottom: '8px' }}>
+                    Data coverage and limitations
+                  </h4>
+
+                  <p style={{
+                    fontSize: '13px',
+                    lineHeight: 1.6
+                  }}>
+                    CPCB data:{' '}
+                    {comparison.sources.cpcb.available
+                      ? 'Available'
+                      : 'Unavailable'}.
+                    {' '}
+                    Open-Meteo:{' '}
+                    {comparison.sources.open_meteo.available
+                      ? 'Available'
+                      : 'Unavailable'}.
+                  </p>
+
+                  <p style={{
+                    fontSize: '13px',
+                    lineHeight: 1.6
+                  }}>
+                    Score coverage and confidence are shown separately.
+                    Missing metrics are not treated as measured values.
+                  </p>
+
+                  <p style={{
+                    fontSize: '12px',
+                    color: '#777'
+                  }}>
+                    Metric coverage:{' '}
+                    {overallCoverage(comparison.grounds)}%
+                  </p>
+
+                  {comparison.warnings?.map((warning, index) => (
+                    <p key={index} style={{
+                      fontSize: '12px',
+                      color: '#a16c37',
+                      lineHeight: 1.5
+                    }}>
+                      <AlertCircle
+                        size={13}
+                        style={{
+                          display: 'inline',
+                          marginRight: '5px',
+                          verticalAlign: 'middle'
+                        }}
+                      />
+                      {warning}
+                    </p>
+                  ))}
+                </div>
+
+                <p style={{
+                  fontSize: '11px',
+                  color: '#888',
+                  marginTop: '12px',
+                  lineHeight: 1.5
+                }}>
+                  Scores use provisional, unvalidated hackathon heuristics.
+                  They are decision-support estimates, not medical safety
+                  guarantees or verified sports-ground certifications.
                 </p>
-              </div>
-
-            </div>
-
+              </>
+            )}
           </section>
 
           {/* DATA SOURCE */}
           <section className="source-panel" id="data-source">
-
             <div className="source-icon">
               <CheckCircle2 size={20} />
             </div>
 
             <div>
-
               <h4>About this data</h4>
 
               <p>
@@ -1137,9 +1455,7 @@ function App() {
                   Last successfully updated: {lastUpdated.toLocaleTimeString()}
                 </small>
               )}
-
             </div>
-
           </section>
 
           {/* FOOTER */}
@@ -1151,6 +1467,22 @@ function App() {
         </section>
       </main>
     </div>
+  );
+}
+
+// Average coverage across returned grounds
+function overallCoverage(grounds = []) {
+  if (!grounds.length) return 0;
+
+  const values = grounds
+    .map(ground => ground.scores?.overall?.coverage)
+    .filter(value => Number.isFinite(value));
+
+  if (!values.length) return 0;
+
+  return Math.round(
+    values.reduce((sum, value) => sum + value, 0) /
+    values.length * 100
   );
 }
 
