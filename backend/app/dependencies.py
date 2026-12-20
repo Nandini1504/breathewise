@@ -13,6 +13,7 @@ from .services.open_meteo_client import OpenMeteoClient
 from .services.overpass_client import OverpassClient
 from .services.overpass_ground_source import OverpassGroundSource
 from .services.curated_ground_source import CuratedGroundSource
+from .services.ground_comparison_service import GroundComparisonService
 from .services.ground_source_selector import GroundSourceSelector
 from .services.dynamodb_service import DynamoDBService
 
@@ -47,6 +48,18 @@ def get_ground_source() -> GroundSourceSelector:
             settings.curated_ground_dataset_path
         ),
     )
+
+
+@lru_cache
+def get_ground_comparison_service() -> GroundComparisonService:
+    return GroundComparisonService(
+        ground_source=get_ground_source(),
+        cpcb_client=get_cpcb_client(),
+        open_meteo_client=get_open_meteo_client(),
+        settings=get_settings(),
+    )
+
+
 @lru_cache
 def get_dynamodb_service() -> DynamoDBService:
     return DynamoDBService()
