@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from 'react';
 import {
   Wind,
@@ -22,8 +23,7 @@ import {
   Leaf,
   Gauge,
   LoaderCircle,
-  ArrowUpRight,
-  LocateFixed
+  ArrowUpRight
 } from 'lucide-react';
 
 import GroundMap from './GroundMap';
@@ -45,7 +45,7 @@ const pollutantInfo = [
   { key: 'carbon_monoxide', label: 'CO', unit: 'µg/m³', description: 'Carbon monoxide', icon: Cloud },
   { key: 'nitrogen_dioxide', label: 'NO₂', unit: 'µg/m³', description: 'Nitrogen dioxide', icon: Gauge },
   { key: 'sulphur_dioxide', label: 'SO₂', unit: 'µg/m³', description: 'Sulphur dioxide', icon: CloudFog },
-  { key: 'ozone', label: 'O₃', unit: 'µg/m³', description: 'Ground-level ozone', icon: Sun }
+  { key: 'ozone', label: 'O₃', unit: 'µg/m³', description: 'Ozone', icon: Sun }
 ];
 
 function getAqiCategory(value) {
@@ -257,7 +257,7 @@ function App() {
     };
   }, [searchText, location.name]);
 
-  // FETCH CURRENT AIR QUALITY AND WEATHER FROM AWS
+  // FETCH CURRENT AND HOURLY AIR QUALITY AND WEATHER
   useEffect(() => {
     const controller = new AbortController();
 
@@ -288,13 +288,14 @@ function App() {
           throw new Error('Environmental data is unavailable.');
         }
 
-        // Keep the existing dashboard data structure.
         setAir({
-          current: data.airQuality
+          current: data.airQuality,
+          hourly: data.hourlyAirQuality
         });
 
         setWeather({
-          current: data.weather
+          current: data.weather,
+          hourly: data.hourlyWeather
         });
 
         setLastUpdated(new Date());
@@ -1142,4 +1143,3 @@ function App() {
 }
 
 export default App;
-
