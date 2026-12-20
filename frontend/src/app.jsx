@@ -48,6 +48,17 @@ const pollutantInfo = [
   { key: 'ozone', label: 'O₃', unit: 'µg/m³', description: 'Ozone', icon: Sun }
 ];
 
+// Format local date/time as YYYY-MM-DDTHH:mm.
+// Open-Meteo timestamps are returned without timezone suffixes.
+function getLocalDateTimeKey(date = new Date()) {
+  const pad = value => String(value).padStart(2, '0');
+
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}
+
 function getAqiCategory(value) {
   if (value == null || !Number.isFinite(Number(value))) {
     return {
@@ -147,12 +158,13 @@ function formatDate(value) {
   });
 }
 
+// BEST TIME CALCULATION
 function getBestWindow(hourly) {
   if (!hourly?.time?.length || !hourly.us_aqi?.length) {
     return null;
   }
 
-  const now = Date.now();
+  const now = getLocalDateTimeKey();
 
   const candidates = hourly.time
     .map((time, index) => ({
@@ -163,9 +175,9 @@ function getBestWindow(hourly) {
       wind: hourly.wind_speed_10m?.[index] ?? 0
     }))
     .filter(item => {
-      const timestamp = new Date(item.time).getTime();
-
-      return timestamp >= now && item.aqi != null;
+      return item.time >= now &&
+        item.aqi != null &&
+        Number.isFinite(Number(item.aqi));
     });
 
   if (!candidates.length) return null;
@@ -360,18 +372,18 @@ function App() {
 
   // HOURLY CHART DATA
   const chartData = useMemo(() => {
-    if (!hourly?.time || !hourly?.us_aqi) {
+    if (!hourly?.time?.length || !hourly?.us_aqi?.length) {
       return [];
     }
 
-    const now = Date.now();
+    const now = getLocalDateTimeKey();
 
     return hourly.time
       .map((time, index) => ({
         time,
         value: hourly.us_aqi[index]
       }))
-      .filter(item => new Date(item.time).getTime() >= now)
+      .filter(item => item.time >= now && item.value != null)
       .slice(0, 12);
   }, [hourly]);
 
@@ -937,7 +949,7 @@ function App() {
 
                 <div className="recommended-time">
 
-                  <span>Lowest-scoring-hour AQI candidate</span>
+                  <span>Best-scoring future AQI candidate</span>
 
                   <h2>{formatHour(bestWindow.time)}</h2>
 
