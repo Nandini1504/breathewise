@@ -1,3 +1,4 @@
+
 """Source-neutral orchestration for the ground comparison MVP."""
 
 import math
@@ -61,6 +62,7 @@ from .weather_scoring import WeatherInput, weather_suitability_score
 
 
 _FUTURE_TOLERANCE_MINUTES = 10
+
 _CPCB_FALLBACK_ERRORS = (
     ApiKeyMissingError,
     UpstreamAuthError,
@@ -74,9 +76,12 @@ _CPCB_FALLBACK_ERRORS = (
 def _age_minutes(observed_at: datetime | None, now: datetime) -> int | None:
     if observed_at is None:
         return None
+
     minutes = (now - observed_at).total_seconds() / 60
+
     if minutes < -_FUTURE_TOLERANCE_MINUTES:
         return None
+
     return max(0, int(minutes))
 
 
@@ -92,8 +97,10 @@ def _pollutant_reading(
             available=False,
             note="Not reported by this station.",
         )
+
     age = _age_minutes(record.observed_at, now)
     is_stale = age > settings.stale_after_minutes if age is not None else None
+
     common = {
         "label": label,
         "unit": record.unit,
@@ -102,6 +109,7 @@ def _pollutant_reading(
         "is_stale": is_stale,
         "quality_flags": record.quality_flags(),
     }
+
     if record.average is None:
         return PollutantReading(
             **common,
@@ -110,6 +118,7 @@ def _pollutant_reading(
             maximum=record.maximum,
             note="No numeric average was reported.",
         )
+
     return PollutantReading(
         **common,
         available=True,
@@ -133,6 +142,7 @@ def _pollutant_readings(
         )
         for key in CORE_POLLUTANTS
     }
+
     for key, record in station.pollutants.items():
         if key not in readings:
             readings[key] = _pollutant_reading(
@@ -141,6 +151,7 @@ def _pollutant_readings(
                 now,
                 settings,
             )
+
     return readings
 
 
@@ -152,14 +163,17 @@ def _cpcb_observation(
     settings: Settings,
 ) -> GroundCpcbObservation:
     readings = _pollutant_readings(station, now, settings)
+
     known_times = [
         reading.observed_at
         for reading in readings.values()
         if reading.observed_at is not None
     ]
+
     observed_at = max(known_times) if known_times else None
     age = _age_minutes(observed_at, now)
     is_stale = age > settings.stale_after_minutes if age is not None else None
+
     return GroundCpcbObservation(
         station=StationInfo(
             name=station.name,
@@ -194,25 +208,32 @@ def _nearest_cpcb_station(
     max_distance_km: float,
 ) -> tuple[Station, float] | None:
     candidates: list[tuple[float, Station]] = []
+
     for station in parsed.stations:
         if not station.has_coordinates:
             continue
+
         if not any(
             record.average is not None
             for record in station.pollutants.values()
         ):
             continue
+
         distance = haversine_km(
             latitude,
             longitude,
             station.latitude,
             station.longitude,
         )
+
         if distance <= max_distance_km:
             candidates.append((distance, station))
+
     if not candidates:
         return None
+
     candidates.sort(key=lambda item: item[0])
+
     return candidates[0][1], candidates[0][0]
 
 
@@ -224,8 +245,15 @@ def _open_meteo_observation(
             available=False,
             reason="Open-Meteo US AQI was unavailable.",
         )
+
     available = result.us_aqi is not None
-    category = us_aqi_category(result.us_aqi) if result.us_aqi is not None else None
+
+    category = (
+        us_aqi_category(result.us_aqi)
+        if result.us_aqi is not None
+        else None
+    )
+
     return GroundOpenMeteoObservation(
         available=available,
         value=result.us_aqi,
@@ -245,19 +273,28 @@ def _open_meteo_observation(
 
 def _field_verification(candidate: GroundCandidate, sport: str) -> bool:
     metadata = getattr(candidate, "field_verification", None)
+
     if metadata is None:
         metadata = getattr(candidate, "verification", None)
+
     if metadata is None:
         return False
+
     if isinstance(metadata, dict):
         status = metadata.get("status")
         verified_sport = metadata.get("sport")
     else:
         status = getattr(metadata, "status", None)
         verified_sport = getattr(metadata, "sport", None)
+
     if status not in {"verified", "field_verified"}:
         return False
-    return normalize_sport(str(verified_sport)) == sport if verified_sport else False
+
+    return (
+        normalize_sport(str(verified_sport)) == sport
+        if verified_sport
+        else False
+    )
 
 
 def _suitability(candidate: GroundCandidate, sport: str) -> GroundSuitability:
@@ -267,22 +304,31 @@ def _suitability(candidate: GroundCandidate, sport: str) -> GroundSuitability:
             verified_sport_suitable=True,
             reason="Explicit field-verification metadata confirms this sport.",
         )
+
     if sport in normalized_sports(candidate.tags.sport):
         return GroundSuitability(
             status="sport_tagged",
             verified_sport_suitable=False,
-            reason="An explicit matching sport tag exists; field suitability is unverified.",
+            reason=(
+                "An explicit matching sport tag exists; "
+                "field suitability is unverified."
+            ),
         )
+
     return GroundSuitability(
         status="potential_unverified",
         verified_sport_suitable=False,
-        reason="Matching sport evidence is absent or insufficient; field suitability is unverified.",
+        reason=(
+            "Matching sport evidence is absent or insufficient; "
+            "field suitability is unverified."
+        ),
     )
 
 
 def _metric(metric: MetricScore | None) -> GroundComparisonMetric | None:
     if metric is None:
         return None
+
     return GroundComparisonMetric(
         available=True,
         value=metric.value,
@@ -302,16 +348,22 @@ def _data_confidence(
 ) -> MetricScore | None:
     if open_meteo is not None:
         distance = None
-        if open_meteo.grid_latitude is not None and open_meteo.grid_longitude is not None:
+
+        if (
+            open_meteo.grid_latitude is not None
+            and open_meteo.grid_longitude is not None
+        ):
             distance = haversine_km(
                 ground_latitude,
                 ground_longitude,
                 open_meteo.grid_latitude,
                 open_meteo.grid_longitude,
             )
+
         available_values = sum(
             value is not None for value in open_meteo.values.values()
         )
+
         return data_confidence_score(
             freshness_minutes=_age_minutes(open_meteo.valid_at, now),
             stale_after_minutes=settings.stale_after_minutes,
@@ -320,10 +372,12 @@ def _data_confidence(
             completeness=available_values / 6.0,
             provenance="open_meteo",
         )
+
     if cpcb is not None:
         available_values = sum(
             reading.available for reading in cpcb.pollutants.values()
         )
+
         return data_confidence_score(
             freshness_minutes=cpcb.age_minutes,
             stale_after_minutes=settings.stale_after_minutes,
@@ -332,6 +386,7 @@ def _data_confidence(
             completeness=available_values / 6.0,
             provenance="cpcb",
         )
+
     return None
 
 
@@ -343,6 +398,7 @@ def _safety(us_aqi: int | None) -> GroundComparisonSafety:
             warnings=["Critical air-quality information is unavailable."],
             medical_safety_claim=False,
         )
+
     if us_aqi >= 301:
         return GroundComparisonSafety(
             status="blocked",
@@ -352,9 +408,13 @@ def _safety(us_aqi: int | None) -> GroundComparisonSafety:
             ],
             medical_safety_claim=False,
         )
+
     if us_aqi >= 151:
         status = "warning"
-        warning = "US AQI is unhealthy or very unhealthy; do not treat this as medically safe."
+        warning = (
+            "US AQI is unhealthy or very unhealthy; "
+            "do not treat this as medically safe."
+        )
     elif us_aqi >= 101:
         status = "warning"
         warning = "US AQI is unhealthy for sensitive groups."
@@ -363,7 +423,10 @@ def _safety(us_aqi: int | None) -> GroundComparisonSafety:
         warning = "US AQI is Moderate; this does not establish medical safety."
     else:
         status = "informational"
-        warning = "US AQI is Good, but the index does not establish medical safety."
+        warning = (
+            "US AQI is Good, but the index does not establish medical safety."
+        )
+
     return GroundComparisonSafety(
         status=status,
         hazardous=False,
@@ -382,11 +445,13 @@ def _recommendation(
             status="not_recommended",
             reason="Hazardous air independently blocks recommendation.",
         )
+
     if overall.status == "insufficient":
         return GroundComparisonRecommendation(
             status="no_recommendation",
             reason="Critical air-quality information is insufficient.",
         )
+
     return GroundComparisonRecommendation(
         status="consider_with_caution",
         reason=(
@@ -396,7 +461,10 @@ def _recommendation(
     )
 
 
-def _coverage(fetch: RawFetchResult | None, parsed: ParseResult | None) -> GroundComparisonCoverage:
+def _coverage(
+    fetch: RawFetchResult | None,
+    parsed: ParseResult | None,
+) -> GroundComparisonCoverage:
     if fetch is None or parsed is None:
         return GroundComparisonCoverage(
             records_fetched=0,
@@ -406,7 +474,9 @@ def _coverage(fetch: RawFetchResult | None, parsed: ParseResult | None) -> Groun
             stations_with_coordinates=0,
             note="CPCB coverage is unavailable.",
         )
+
     located = sum(station.has_coordinates for station in parsed.stations)
+
     return GroundComparisonCoverage(
         records_fetched=len(fetch.records),
         pages_fetched=fetch.pages_fetched,
@@ -420,16 +490,23 @@ def _coverage(fetch: RawFetchResult | None, parsed: ParseResult | None) -> Groun
     )
 
 
-def _weather_warning(grounds: list[GroundComparisonGround]) -> str | None:
+def _weather_warning(
+    grounds: list[GroundComparisonGround],
+) -> str | None:
     """Describe weather availability from the metrics actually produced."""
+
     partial = False
     unavailable = False
+
     for ground in grounds:
         metric = ground.scores.metrics.get("weather_suitability")
+
         if metric is None:
             unavailable = True
             continue
+
         coverage = metric.details.get("factor_coverage")
+
         if (
             isinstance(coverage, bool)
             or not isinstance(coverage, (int, float))
@@ -446,13 +523,16 @@ def _weather_warning(grounds: list[GroundComparisonGround]) -> str | None:
             "Weather suitability is partial for some grounds and unavailable "
             "for others."
         )
+
     if partial:
         return (
             "Weather suitability is partial for one or more grounds; "
             "missing or invalid factors were excluded."
         )
+
     if unavailable:
         return "Weather suitability is unavailable for one or more grounds."
+
     return None
 
 
@@ -487,13 +567,25 @@ class GroundComparisonService:
         now = now or datetime.now(timezone.utc)
         sport = normalize_sport(sport)
         weights = get_sport_weights(sport)
+
         source_result = await self._ground_source.get_candidates(
             latitude,
             longitude,
             radius_km,
         )
+
+        # Keep all nearby grounds visible.
+        # Suitability is classified separately using explicit sport evidence.
         candidates = [
-            (haversine_km(latitude, longitude, candidate.latitude, candidate.longitude), candidate)
+            (
+                haversine_km(
+                    latitude,
+                    longitude,
+                    candidate.latitude,
+                    candidate.longitude,
+                ),
+                candidate,
+            )
             for candidate in source_result.candidates
             if haversine_km(
                 latitude,
@@ -503,12 +595,14 @@ class GroundComparisonService:
             )
             <= radius_km
         ]
+
         candidates.sort(key=lambda item: item[0])
         candidates = candidates[:limit]
 
         fetch: RawFetchResult | None = None
         parsed: ParseResult | None = None
         cpcb_error: Exception | None = None
+
         try:
             fetch = await self._cpcb_client.get_records()
             parsed = parse_records(fetch.records)
@@ -518,8 +612,10 @@ class GroundComparisonService:
         ground_results: list[GroundComparisonGround] = []
         open_meteo_available = False
         open_meteo_error = False
+
         for distance, candidate in candidates:
             cpcb = None
+
             if parsed is not None:
                 nearest = _nearest_cpcb_station(
                     latitude=candidate.latitude,
@@ -527,8 +623,10 @@ class GroundComparisonService:
                     parsed=parsed,
                     max_distance_km=max_station_distance_km,
                 )
+
                 if nearest is not None:
                     station, station_distance = nearest
+
                     cpcb = _cpcb_observation(
                         station=station,
                         distance_km=station_distance,
@@ -537,6 +635,7 @@ class GroundComparisonService:
                     )
 
             open_meteo_result = None
+
             try:
                 open_meteo_result = await self._open_meteo_client.get_estimate(
                     candidate.latitude,
@@ -547,12 +646,14 @@ class GroundComparisonService:
                 open_meteo_error = True
 
             open_meteo = _open_meteo_observation(open_meteo_result)
+
             air_metric = (
                 air_quality_score(open_meteo_result.us_aqi)
                 if open_meteo_result is not None
                 and open_meteo_result.us_aqi is not None
                 else None
             )
+
             confidence_metric = _data_confidence(
                 cpcb=cpcb,
                 open_meteo=open_meteo_result,
@@ -561,16 +662,19 @@ class GroundComparisonService:
                 settings=self._settings,
                 now=now,
             )
+
             accessibility = accessibility_score(
                 distance_km=distance,
                 access=candidate.tags.access,
                 fee=candidate.tags.fee,
             )
+
             weather_input = (
                 weather_by_ground.get(candidate.ground_id)
                 if weather_by_ground is not None
                 else None
             )
+
             weather_metric = (
                 weather_suitability_score(
                     weather=weather_input,
@@ -580,13 +684,19 @@ class GroundComparisonService:
                 if weather_input is not None
                 else None
             )
+
             metric_scores = {
                 "air_quality": air_metric,
                 "data_confidence": confidence_metric,
                 "weather_suitability": weather_metric,
                 "accessibility": accessibility,
             }
-            overall = overall_score(metric_scores=metric_scores, weights=weights)
+
+            overall = overall_score(
+                metric_scores=metric_scores,
+                weights=weights,
+            )
+
             overall_schema = GroundComparisonOverall(
                 status=overall.status,
                 value=overall.value,
@@ -597,6 +707,7 @@ class GroundComparisonService:
                 partial_metrics=overall.partial_metrics,
                 invalid_coverage_metrics=overall.invalid_coverage_metrics,
             )
+
             scores = GroundComparisonScores(
                 metrics={
                     "air_quality": _metric(air_metric),
@@ -606,23 +717,36 @@ class GroundComparisonService:
                 },
                 overall=overall_schema,
             )
+
             safety = _safety(
                 open_meteo_result.us_aqi
                 if open_meteo_result is not None
                 else None
             )
-            recommendation = _recommendation(overall=overall_schema, safety=safety)
+
+            recommendation = _recommendation(
+                overall=overall_schema,
+                safety=safety,
+            )
+
             warnings = []
+
             if cpcb is not None and cpcb.is_stale:
                 warnings.append("CPCB observation is stale but preserved.")
+
             if cpcb is not None and any(
                 reading.unit is None
                 for reading in cpcb.pollutants.values()
                 if reading.available
             ):
-                warnings.append("CPCB measurement units are missing; no pollutant score was calculated.")
+                warnings.append(
+                    "CPCB measurement units are missing; "
+                    "no pollutant score was calculated."
+                )
+
             if open_meteo_result is None:
                 warnings.append("Open-Meteo US AQI was unavailable.")
+
             ground_results.append(
                 GroundComparisonGround(
                     ground_id=candidate.ground_id,
@@ -651,13 +775,22 @@ class GroundComparisonService:
             raise cpcb_error
 
         global_warnings = []
+
         if cpcb_error is not None:
-            global_warnings.append(f"CPCB unavailable: {cpcb_error.message}")
+            global_warnings.append(
+                f"CPCB unavailable: {cpcb_error.message}"
+            )
+
         if open_meteo_error:
-            global_warnings.append("Open-Meteo was unavailable for one or more grounds.")
+            global_warnings.append(
+                "Open-Meteo was unavailable for one or more grounds."
+            )
+
         weather_warning = _weather_warning(ground_results)
+
         if weather_warning is not None:
             global_warnings.append(weather_warning)
+
         cpcb_source = GroundComparisonSourceInfo(
             provider="CPCB real-time air quality feed via data.gov.in",
             kind="station_measurement",
@@ -665,6 +798,7 @@ class GroundComparisonService:
             retrieved_at=fetch.retrieved_at if fetch is not None else None,
             reason=cpcb_error.message if cpcb_error is not None else None,
         )
+
         open_meteo_source = GroundComparisonSourceInfo(
             provider="Open-Meteo Air Quality API",
             kind="model_estimate",
@@ -675,6 +809,7 @@ class GroundComparisonService:
                 else "Open-Meteo estimates were unavailable."
             ),
         )
+
         return GroundComparisonResponse(
             query=GroundComparisonQuery(
                 latitude=latitude,
